@@ -70,9 +70,12 @@ local LOCALES = {
         immersive = "Immersive fade",
         immersive_tip = "Fade the box out gently after 10 seconds of no hover, typing, or activity. Hover it (or press your keybind) and it snaps back instantly.",
         style_fmt = "Style: %s",
-        styleNames = { auto = "Auto", modern = "Modern", classic = "Classic" },
-        style_tip = "Auto matches pfUI when it is loaded, otherwise uses the modern flat look. Classic is the standard Blizzard style. Takes effect after a UI reload or relog.",
+        styleNames = { modern = "Modern", classic = "Classic", pfui = "pfUI" },
+        style_tip = "Modern is the built-in flat look, Classic the standard Blizzard style; pfUI matches your pfUI setup (offered only while pfUI is loaded). Click Apply to reload the UI and activate it.",
         style_changed = "style: %s (applies after reload/relog)",
+        apply = "Apply",
+        reload_prompt = "Style changes take effect after a UI reload. Reload now?",
+        ok = "OK", cancel = "Cancel",
         pin_tip = "Keep the box open permanently, even across logins. The x button only hides it until the next login.",
         settings_tooltip = "WTBox settings",
         loaded = "loaded. /wtb to open, /wtb help for options.",
@@ -84,7 +87,7 @@ local LOCALES = {
             "/wtb pin        - keep the box always open",
             "/wtb alpha <0-100> - background opacity",
             "/wtb lang en|zh|auto - UI language",
-            "/wtb style auto|modern|classic - look (after reload)",
+            "/wtb style modern|classic|pfui - look (after reload)",
             "/wtb reset      - reset position",
         },
     },
@@ -126,9 +129,12 @@ local LOCALES = {
         immersive = "沉浸淡出",
         immersive_tip = "闲置 10 秒（无悬停、无输入）后翻译框缓慢淡出；将鼠标移上去或按快捷键立即恢复。",
         style_fmt = "风格：%s",
-        styleNames = { auto = "自动", modern = "现代", classic = "经典" },
-        style_tip = "自动：加载了 pfUI 时匹配 pfUI，否则使用现代扁平风格；经典为暴雪默认样式。重载界面或重新登录后生效。",
+        styleNames = { modern = "现代", classic = "经典", pfui = "pfUI" },
+        style_tip = "现代为内置扁平风格，经典为暴雪默认样式；pfUI 匹配你的 pfUI 外观（仅在加载 pfUI 时可选）。点击应用按钮重载界面生效。",
         style_changed = "风格：%s（重载界面后生效）",
+        apply = "应用",
+        reload_prompt = "界面风格将在重载界面后生效。现在重载？",
+        ok = "确定", cancel = "取消",
         pin_tip = "让翻译框保持常驻显示（重新登录后依然打开）。x 按钮只会隐藏到下次登录。",
         settings_tooltip = "WTBox 设置",
         loaded = "已加载。输入 /wtb 打开翻译框，/wtb help 查看命令。",
@@ -140,7 +146,7 @@ local LOCALES = {
             "/wtb pin        - 常驻显示翻译框",
             "/wtb alpha <0-100> - 背景不透明度",
             "/wtb lang en|zh|auto - 界面语言",
-            "/wtb style auto|modern|classic - 界面风格（重载后生效）",
+            "/wtb style modern|classic|pfui - 界面风格（重载后生效）",
             "/wtb reset      - 重置位置",
         },
     },
@@ -232,8 +238,19 @@ local function ResolveStyle()
     if s == "classic" or s == "modern" then
         STYLE = s
     else
+        -- unset or pfui: pfUI when it is loaded, modern otherwise
         STYLE = HasPfui() and "pfui" or "modern"
     end
+end
+
+-- the style key shown/cycled in settings (pfui only offered while loaded)
+local function CurrentStyleKey()
+    local s = WTBoxDB.style
+    if s == "pfui" and not HasPfui() then s = "modern" end
+    if s ~= "modern" and s ~= "classic" and s ~= "pfui" then
+        s = HasPfui() and "pfui" or "modern"
+    end
+    return s
 end
 
 local function SkinPanel(f, alpha)
@@ -401,7 +418,7 @@ local function SyncSettingsUI()
     pinCheck:SetChecked(WTBoxDB.pinned and 1 or nil)
     immersiveCheck:SetChecked(WTBoxDB.immersive and 1 or nil)
     if styleButton then
-        styleButton:SetText(string.format(L.style_fmt, L.styleNames[WTBoxDB.style or "auto"]))
+        styleButton:SetText(string.format(L.style_fmt, L.styleNames[CurrentStyleKey()]))
     end
     local pct = math.floor(GetAlpha() * 100 + 0.5)
     alphaSlider:SetValue(pct)
@@ -409,12 +426,14 @@ local function SyncSettingsUI()
 end
 
 local function CycleStyle()
-    local nextMap = { auto = "modern", modern = "classic", classic = "auto" }
-    local nxt = nextMap[WTBoxDB.style or "auto"]
-    WTBoxDB.style = (nxt ~= "auto") and nxt or nil
+    local order = HasPfui() and { "modern", "classic", "pfui" } or { "modern", "classic" }
+    local cur = CurrentStyleKey()
+    local idx = 1
+    for i = 1, table.getn(order) do
+        if order[i] == cur then idx = i end
+    end
+    WTBoxDB.style = order[math.mod(idx, table.getn(order)) + 1]
     SyncSettingsUI()
-    DEFAULT_CHAT_FRAME:AddMessage("WTBox: " ..
-        string.format(L.style_changed, L.styleNames[WTBoxDB.style or "auto"]))
 end
 
 -- ============================================================================
@@ -902,8 +921,8 @@ local function MakeEditBox(name, width)
     return eb
 end
 
-local function MakeButton(name, width, text, onClick)
-    local b = CreateFrame("Button", name, frame, "UIPanelButtonTemplate")
+local function MakeButton(name, width, text, onClick, parent)
+    local b = CreateFrame("Button", name, parent or frame, "UIPanelButtonTemplate")
     b:SetWidth(width)
     b:SetHeight(18)
     b:SetText(text)
@@ -972,11 +991,17 @@ local function CreateMainUI()
                 OpenChannelPopup(this)
             end)
         elseif CHANNELS[i].key == "WHISPER" then
-            -- clicking W selects whisper mode and offers recent contacts
+            -- clicking W selects whisper mode and offers recent contacts;
+            -- with none yet, put the cursor straight into the target field
             b:SetScript("OnClick", function()
                 ClearBoxFocus()
                 SelectChannel(idx, true)
-                OpenWhisperPopup(this)
+                local t = WTBoxDB.recentWhispers
+                if t and table.getn(t) > 0 then
+                    OpenWhisperPopup(this)
+                else
+                    targetBox:SetFocus()
+                end
             end)
         end
         if prev then
@@ -1105,8 +1130,9 @@ local function CreateSettingsUI()
     end)
     immersiveCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    styleButton = MakeButton("WTBoxStyleButton", 110, "", CycleStyle)
-    styleButton:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -12, -30)
+    -- parented to the settings panel (not the main frame) so they hide with it
+    styleButton = MakeButton("WTBoxStyleButton", 100, "", CycleStyle, settingsFrame)
+    styleButton:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -66, -30)
     styleButton:SetScript("OnEnter", function()
         GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
         GameTooltip:SetText(this:GetText(), 1, 1, 1)
@@ -1114,6 +1140,20 @@ local function CreateSettingsUI()
         GameTooltip:Show()
     end)
     styleButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    StaticPopupDialogs["WTBOX_RELOAD_UI"] = {
+        text = L.reload_prompt,
+        button1 = L.ok,
+        button2 = L.cancel,
+        OnAccept = function() ReloadUI() end,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+    }
+    local applyBtn = MakeButton("WTBoxStyleApplyButton", 50, L.apply, function()
+        StaticPopup_Show("WTBOX_RELOAD_UI")
+    end, settingsFrame)
+    applyBtn:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -12, -30)
 
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
@@ -1320,12 +1360,11 @@ SlashCmdList["WTBOX"] = function(msg)
         for i = 1, table.getn(L.help) do
             DEFAULT_CHAT_FRAME:AddMessage(L.help[i])
         end
-    elseif msg == "style auto" or msg == "style modern" or msg == "style classic" then
-        local s = string.sub(msg, 7)
-        WTBoxDB.style = (s ~= "auto") and s or nil
+    elseif msg == "style modern" or msg == "style classic" or msg == "style pfui" then
+        WTBoxDB.style = string.sub(msg, 7)
         SyncSettingsUI()
         DEFAULT_CHAT_FRAME:AddMessage("WTBox: " ..
-            string.format(L.style_changed, L.styleNames[WTBoxDB.style or "auto"]))
+            string.format(L.style_changed, L.styleNames[CurrentStyleKey()]))
     elseif msg == "lang en" or msg == "lang zh" or msg == "lang auto" then
         local lang = string.sub(msg, 6)
         if lang == "auto" then
