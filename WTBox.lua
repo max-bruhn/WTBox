@@ -570,6 +570,8 @@ local function DoSend(text)
     lastSendText = text
     lastSendAt = now
     SendChatMessage(text, ch.key, nil, target)
+    -- message is out: give the keyboard back to the game immediately
+    ClearBoxFocus()
     -- inputs are kept on purpose: re-send untranslated or to another channel
     Status(string.format(L.sent_fmt, L.chLabel[ch.key] or ch.label), 0.4, 1, 0.4)
 end
@@ -724,7 +726,12 @@ local function MakeButton(name, width, text, onClick)
     b:SetWidth(width)
     b:SetHeight(18)
     b:SetText(text)
-    b:SetScript("OnClick", onClick)
+    -- any button click releases the keyboard so game keybinds work again
+    -- (combat!); handlers that deliberately focus a field run after and win
+    b:SetScript("OnClick", function()
+        ClearBoxFocus()
+        onClick()
+    end)
     SkinButtonFrame(b)
     return b
 end
@@ -779,11 +786,13 @@ local function CreateMainUI()
         if CHANNELS[i].key == "CHANNEL" then
             -- clicking Ch opens a drop-up of joined channels to pick from
             b:SetScript("OnClick", function()
+                ClearBoxFocus()
                 OpenChannelPopup(this)
             end)
         elseif CHANNELS[i].key == "WHISPER" then
             -- clicking W selects whisper mode and offers recent contacts
             b:SetScript("OnClick", function()
+                ClearBoxFocus()
                 SelectChannel(idx, true)
                 OpenWhisperPopup(this)
             end)
