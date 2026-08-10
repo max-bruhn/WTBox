@@ -8,7 +8,16 @@ WTBox lets you translate individual messages and post them into the channel of y
 
 You get a small chatbox-like window you can **move, pin and hide**. Show it with **`/wtb`**.
 
-![WTBox in action](wtbox-screenshot1.png)
+Three looks — pick yours in the settings:
+
+**Modern** (default)
+![Modern style](screenshot-modern.png)
+
+**Classic**
+![Classic style](screenshot-classic.png)
+
+**pfUI-matched** (when you run pfUI)
+![pfUI style](screenshot-pfui.png)
 
 ## How it works
 
