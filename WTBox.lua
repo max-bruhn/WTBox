@@ -928,7 +928,8 @@ end
 local function MakeEditBox(name, width)
     local eb = CreateFrame("EditBox", name, frame)
     eb:SetWidth(width)
-    eb:SetHeight(18)
+    -- classic's bordered fields need more breathing room than the flat ones
+    eb:SetHeight(STYLE == "classic" and 22 or 18)
     eb:SetFontObject(ChatFontNormal)
     eb:SetAutoFocus(false)
     eb:SetMaxLetters(255)
@@ -980,7 +981,10 @@ local function CreateMainUI()
     frame = CreateFrame("Frame", "WTBoxFrame", UIParent)
     frame:Hide()   -- frames spawn visible; hide FIRST so a failed build stays hidden
     frame:SetWidth(340)
-    frame:SetHeight(146)
+    -- height follows the edit-box size: 46 header/channel rows + two boxes
+    -- with gaps + a one-line verify strip + the button row
+    local ebH = (STYLE == "classic") and 22 or 18
+    frame:SetHeight(95 + 2 * ebH)
     SkinPanel(frame, 0.85)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -1087,7 +1091,7 @@ local function CreateMainUI()
     verifyText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     verifyText:SetPoint("TOPLEFT", previewBox, "BOTTOMLEFT", 2, -3)
     verifyText:SetWidth(320)
-    verifyText:SetHeight(24)
+    verifyText:SetHeight(13)   -- one line; the old 2-line reserve read as dead space
     verifyText:SetJustifyH("LEFT")
     verifyText:SetJustifyV("TOP")
 
