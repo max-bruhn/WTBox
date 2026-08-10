@@ -6,5 +6,6 @@
 ## Dependencies: WoWTranslate
 ## SavedVariables: WTBoxDB
 
+WTBoxFonts.xml
 WTBox_Glossary.lua
 WTBox.lua

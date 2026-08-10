@@ -220,11 +220,14 @@ local function SkinButtonFrame(b)
         local ok = pcall(pfUI.api.SkinButton, b)
         if ok then return end
     end
-    -- fallback look: the template's default font is borderline large for
-    -- these compact buttons
-    b:SetTextFontObject(GameFontNormalSmall)
-    b:SetHighlightFontObject(GameFontHighlightSmall)
-    b:SetDisabledFontObject(GameFontDisableSmall)
+    -- fallback look: use our compact 8pt font objects (WTBoxFonts.xml) for
+    -- all three states, so hover/disable can't snap the size back up
+    local fN = getglobal("WTBoxButtonFont")
+    local fH = getglobal("WTBoxButtonFontHighlight")
+    local fD = getglobal("WTBoxButtonFontDisable")
+    if fN then b:SetTextFontObject(fN) end
+    if fH then b:SetHighlightFontObject(fH) end
+    if fD then b:SetDisabledFontObject(fD) end
 end
 
 -- Background opacity: text is untouched, only the backdrop fades.
