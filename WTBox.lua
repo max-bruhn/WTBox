@@ -729,7 +729,11 @@ local function MakeButton(name, width, text, onClick)
     return b
 end
 
-local function CreateUI()
+-- The UI is built by THREE functions instead of one: Lua 5.0 allows a
+-- function to reference at most 32 outer locals (upvalues), and a single
+-- big builder exceeds that - the client then refuses to load the whole
+-- file. Keep each builder's outer-local footprint lean.
+local function CreateMainUI()
     frame = CreateFrame("Frame", "WTBoxFrame", UIParent)
     frame:Hide()   -- frames spawn visible; hide FIRST so a failed build stays hidden
     frame:SetWidth(340)
@@ -862,7 +866,9 @@ local function CreateUI()
     local sFont, _, sFlags = statusText:GetFont()
     if sFont then statusText:SetFont(sFont, 9, sFlags) end
     statusText:SetHeight(10)
+end
 
+local function CreateSettingsUI()
     -- settings panel (expands below the box via the cfg button, or above
     -- when the box sits too close to the bottom of the screen)
     settingsFrame = CreateFrame("Frame", "WTBoxSettings", frame)
@@ -943,7 +949,9 @@ local function CreateUI()
         GameTooltip:Show()
     end)
     cfg:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
 
+local function WireFrameScripts()
     -- Keyboard scoping: only a direct click into a text field captures the
     -- keyboard. Clicking the box background or the game world releases it.
     frame:SetScript("OnMouseDown", ClearBoxFocus)
@@ -968,6 +976,12 @@ local function CreateUI()
 
     ApplyAlpha()
     UpdateChannelButtons()
+end
+
+local function CreateUI()
+    CreateMainUI()
+    CreateSettingsUI()
+    WireFrameScripts()
 end
 
 local function ToggleBox(prefill)
