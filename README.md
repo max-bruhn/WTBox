@@ -43,6 +43,7 @@ If you downloaded via the green **Code → Download ZIP** button instead, rename
 | `/wtb pin` | Keep the box always open |
 | `/wtb alpha <0-100>` | Background transparency |
 | `/wtb lang en\|zh\|auto` | UI language |
+| `/wtb style modern\|classic\|pfui` | Look of the box (pfui only with pfUI installed; applies after reload) |
 | `/wtb reset` | Reset the window position |
 | `/wtb help` | List commands |
 
@@ -53,6 +54,7 @@ There's also a keybind (Key Bindings → WTBox) that opens the box ready to type
 - WoW terms like dungeon names and battleground callouts are translated from a built-in dictionary, so "inc lumber mill" comes out right. You can add your own terms in `WTBox_Glossary.lua` — good ones are welcome as [issues](../../issues), they'll be added for everyone.
 - Chat messages have a length limit; the box shows you the size and warns before anything gets cut off.
 - **Immersive fade** (settings): the box gently fades out when idle and snaps back when you hover it or press your keybind.
+- **Three looks** (settings): Modern (flat), Classic (Blizzard-style), and pfUI-matched when you run pfUI. Pick one and hit Apply.
 
 ## Credits
 
