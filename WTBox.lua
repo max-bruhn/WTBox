@@ -66,9 +66,8 @@ local LOCALES = {
         chLabel = { SAY = "Say", YELL = "Yell", PARTY = "Party", RAID = "Raid",
                     BATTLEGROUND = "BG", GUILD = "Guild", OFFICER = "Officer",
                     WHISPER = "Whisper", CHANNEL = "Channel" },
-        pin = "Pin open", chatlog = "Chat log", opacity = "Background opacity",
+        pin = "Pin open", opacity = "Background opacity",
         pin_tip = "Keep the box open permanently, even across logins. The x button only hides it until the next login.",
-        chatlog_tip = "Write all visible chat to Logs\\WoWChatLog.txt using the game's own chat logging. Useful for collecting real chat to grow the translation glossary. Off by default.",
         settings_tooltip = "WTBox settings",
         loaded = "loaded. /wtb to open, /wtb help for options.",
         merged_fmt = " Merged %d custom glossary entries.",
@@ -80,7 +79,6 @@ local LOCALES = {
             "/wtb alpha <0-100> - background opacity",
             "/wtb lang en|zh|auto - UI language",
             "/wtb reset      - reset position",
-            "/wtb log on|off - chat logging for glossary mining",
         },
     },
     zh = {
@@ -117,9 +115,8 @@ local LOCALES = {
         chLabel = { SAY = "说话", YELL = "大喊", PARTY = "小队", RAID = "团队",
                     BATTLEGROUND = "战场", GUILD = "公会", OFFICER = "官员",
                     WHISPER = "密语", CHANNEL = "频道" },
-        pin = "常驻打开", chatlog = "聊天记录", opacity = "背景不透明度",
+        pin = "常驻打开", opacity = "背景不透明度",
         pin_tip = "让翻译框保持常驻显示（重新登录后依然打开）。x 按钮只会隐藏到下次登录。",
-        chatlog_tip = "使用游戏自带的聊天记录功能，将可见聊天写入 Logs\\WoWChatLog.txt。可用于收集真实聊天来扩充词典。默认关闭。",
         settings_tooltip = "WTBox 设置",
         loaded = "已加载。输入 /wtb 打开翻译框，/wtb help 查看命令。",
         merged_fmt = " 已合并 %d 条自定义词条。",
@@ -131,7 +128,6 @@ local LOCALES = {
             "/wtb alpha <0-100> - 背景不透明度",
             "/wtb lang en|zh|auto - 界面语言",
             "/wtb reset      - 重置位置",
-            "/wtb log on|off - 聊天记录（用于扩充词典）",
         },
     },
 }
@@ -156,7 +152,7 @@ end
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
-local settingsFrame, pinCheck, logCheck, alphaSlider, alphaValueLabel
+local settingsFrame, pinCheck, alphaSlider, alphaValueLabel
 local channelPopup
 local channelButtons = {}
 local lastSendText, lastSendAt = nil, 0
@@ -242,7 +238,6 @@ end
 local function SyncSettingsUI()
     if not settingsFrame then return end
     pinCheck:SetChecked(WTBoxDB.pinned and 1 or nil)
-    logCheck:SetChecked(WTBoxDB.chatlog and 1 or nil)
     local pct = math.floor(GetAlpha() * 100 + 0.5)
     alphaSlider:SetValue(pct)
     alphaValueLabel:SetText(pct .. "%")
@@ -893,25 +888,6 @@ local function CreateUI()
     end)
     pinCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    logCheck = CreateFrame("CheckButton", "WTBoxLogCheck", settingsFrame, "UICheckButtonTemplate")
-    logCheck:SetWidth(20)
-    logCheck:SetHeight(20)
-    logCheck:SetPoint("LEFT", pinCheck, "RIGHT", 78, 0)
-    getglobal("WTBoxLogCheckText"):SetText(L.chatlog)
-    logCheck:SetScript("OnClick", function()
-        WTBoxDB.chatlog = this:GetChecked() and true or false
-        if LoggingChat then
-            LoggingChat(WTBoxDB.chatlog and 1 or nil)
-        end
-    end)
-    logCheck:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L.chatlog, 1, 1, 1)
-        GameTooltip:AddLine(L.chatlog_tip, nil, nil, nil, 1)
-        GameTooltip:Show()
-    end)
-    logCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
     alphaSlider:SetHeight(16)
@@ -1002,16 +978,6 @@ local function ToggleBox(prefill)
     end
 end
 
--- Optional chat logging for glossary mining (client writes all visible chat
--- to Logs\WoWChatLog.txt via the stock LoggingChat API). Default OFF: users
--- should opt in to their chat being written to disk.
-local function ApplyChatLogging()
-    if WTBoxDB.chatlog == nil then WTBoxDB.chatlog = false end
-    if LoggingChat then
-        LoggingChat(WTBoxDB.chatlog and 1 or nil)
-    end
-end
-
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("VARIABLES_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -1046,7 +1012,6 @@ eventFrame:SetScript("OnEvent", function()
             frame:Show()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        ApplyChatLogging()
         -- new zone/instance = new context: re-arm smart preselect
         manualChannel = false
         if frame and frame:IsVisible() then
@@ -1079,17 +1044,7 @@ end
 SLASH_WTBOX1 = "/wtb"
 SLASH_WTBOX2 = "/tbox"
 SlashCmdList["WTBOX"] = function(msg)
-    if msg == "log on" then
-        WTBoxDB.chatlog = true
-        ApplyChatLogging()
-        SyncSettingsUI()
-        DEFAULT_CHAT_FRAME:AddMessage("WTBox: chat logging ON (Logs\\WoWChatLog.txt)")
-    elseif msg == "log off" then
-        WTBoxDB.chatlog = false
-        if LoggingChat then LoggingChat(nil) end
-        SyncSettingsUI()
-        DEFAULT_CHAT_FRAME:AddMessage("WTBox: chat logging OFF")
-    elseif msg == "pin" then
+    if msg == "pin" then
         WTBoxDB.pinned = not WTBoxDB.pinned
         SyncSettingsUI()
         if WTBoxDB.pinned then

@@ -1,8 +1,8 @@
 ## Interface: 11200
 ## Title: WTBox
-## Notes: Opt-in EN->ZH compose box. Type normally in chat; use /wtb only when you want Chinese.
+## Notes: Opt-in translation compose box (EN<->ZH), built on WoWTranslate. Type, translate, review, send - your normal chat is never touched. Requires the WoWTranslate addon and DLL. |cff888888/wtb|r
 ## Author: Ronniel
-## Version: 1.1
+## Version: 1.2
 ## Dependencies: WoWTranslate
 ## SavedVariables: WTBoxDB
 
