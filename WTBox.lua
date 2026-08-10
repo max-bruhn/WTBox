@@ -200,6 +200,7 @@ local function FindWorldChannel()
 end
 
 local function UpdateChannelButtons()
+    if not targetBox then return end   -- UI not (fully) built yet
     local current, active = CurrentChannel()
     for i, b in ipairs(channelButtons) do
         local ch = CHANNELS[i]
@@ -496,7 +497,16 @@ local function MakeEditBox(name, width)
     SkinPanel(eb, 0.6)
     eb:SetTextInsets(5, 5, 0, 0)
     eb:SetScript("OnEscapePressed", function() this:ClearFocus() end)
-    eb:SetScript("OnDoubleClick", function() this:HighlightText() end)
+    -- double-click selects all; OnDoubleClick is Button-only in 1.12, so
+    -- detect it manually from two OnMouseDown events in quick succession
+    eb.lastClick = 0
+    eb:SetScript("OnMouseDown", function()
+        local now = GetTime()
+        if now - this.lastClick < 0.4 then
+            this:HighlightText()
+        end
+        this.lastClick = now
+    end)
     return eb
 end
 
@@ -512,6 +522,7 @@ end
 
 local function CreateUI()
     frame = CreateFrame("Frame", "WTBoxFrame", UIParent)
+    frame:Hide()   -- frames spawn visible; hide FIRST so a failed build stays hidden
     frame:SetWidth(340)
     frame:SetHeight(146)
     SkinPanel(frame, 0.85)
@@ -535,17 +546,6 @@ local function CreateUI()
         -- default: bottom right, just above pfUI's right chat dock
         frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -15, 235)
     end
-    frame:SetScript("OnShow", function()
-        WTBoxDB.open = true          -- remembered across relogs
-        EnsureOnScreen()
-        if not manualChannel then SmartSelect() end
-        UpdateChannelButtons()
-    end)
-    frame:SetScript("OnHide", function()
-        WTBoxDB.open = false
-        manualChannel = false
-    end)
-    frame:Hide()
 
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -7)
@@ -733,6 +733,19 @@ local function CreateUI()
         ClearBoxFocus()
     end)
 
+    -- OnShow/OnHide are registered LAST: they touch widgets built above, so
+    -- they must never be able to run against a partially built UI
+    frame:SetScript("OnShow", function()
+        WTBoxDB.open = true          -- remembered across relogs
+        EnsureOnScreen()
+        if not manualChannel then SmartSelect() end
+        UpdateChannelButtons()
+    end)
+    frame:SetScript("OnHide", function()
+        WTBoxDB.open = false
+        manualChannel = false
+    end)
+
     ApplyAlpha()
     UpdateChannelButtons()
 end
@@ -773,10 +786,15 @@ eventFrame:SetScript("OnEvent", function()
     if event == "CHAT_MSG_WHISPER" then
         lastWhisperFrom = arg2
     elseif event == "VARIABLES_LOADED" then
-        -- read before CreateUI: the initial Hide() there fires OnHide,
-        -- which would overwrite the remembered open state
         local wasOpen = WTBoxDB.open
-        CreateUI()
+        -- pcall so a build error reports its REAL origin instead of leaving a
+        -- half-built UI that throws confusing follow-up errors on every event
+        local ok, err = pcall(CreateUI)
+        if not ok then
+            DEFAULT_CHAT_FRAME:AddMessage("|cffff4040WTBox failed to build its UI:|r " .. tostring(err))
+            if frame then frame:Hide() end
+            return
+        end
         local n = 0
         if WTBox_MergeGlossaries then n = WTBox_MergeGlossaries() end
         DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r loaded. /wtb to open, /wtb help for options." ..
