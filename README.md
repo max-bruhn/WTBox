@@ -20,6 +20,8 @@ Pick the channel with the buttons on top (S = say, P = party, BG = battleground,
 
 You need **[WoWTranslate](https://github.com/paokkerkir/wow-translate)** — it does the actual translating (free, no API key needed). Install it first and make sure `/wt` works in-game. Without it, WTBox shows as *"Dependency missing"* in your addon list.
 
+WTBox is built for **Capycraft**, but any vanilla 1.12 server works.
+
 ## Installation
 
 1. Install [WoWTranslate](https://github.com/paokkerkir/wow-translate) first (see above).
