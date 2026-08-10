@@ -266,7 +266,10 @@ local function SkinPanel(f, alpha)
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
         f:SetBackdropColor(0.06, 0.06, 0.06, alpha or 0.85)
-        f:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+        -- untinted: the natural Blizzard rope border is what makes Classic
+        -- readable as classic (tinted dark it was indistinguishable from
+        -- Modern's thin border)
+        f:SetBackdropBorderColor(1, 1, 1, 1)
         return
     end
     -- modern: flat fill with a pixel-perfect 1px border
@@ -1310,7 +1313,8 @@ eventFrame:SetScript("OnEvent", function()
         local n = 0
         if WTBox_MergeGlossaries then n = WTBox_MergeGlossaries() end
         DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r " .. L.loaded ..
-            (n > 0 and string.format(L.merged_fmt, n) or ""))
+            (n > 0 and string.format(L.merged_fmt, n) or "") ..
+            " |cff666666(" .. STYLE .. ")|r")
         if WTBoxDB.pinned or wasOpen then
             frame:Show()
         end
