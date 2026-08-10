@@ -36,7 +36,7 @@ local LOCALES = {
         langNames = { en = "EN", zh = "ZH" },
         translate = "Translate", verify = "Verify", send_fmt = "Send %s",
         nothing_send = "Nothing to send.",
-        too_long_fmt = "Too long: %d/%d bytes.",
+        too_long_fmt = "too long: %d/%d",
         whisper_target = "Enter a whisper target.",
         channel_number = "Enter a channel number.",
         not_in_channel_fmt = "Not in channel '%s'.",
@@ -45,10 +45,10 @@ local LOCALES = {
         type_first = "Type something first.",
         wt_not_loaded = "WoWTranslate addon not loaded.",
         dll_not_responding = "WoWTranslate.dll not responding.",
-        glossary_match = "Glossary match - review & Send.",
         translating = "Translating...",
-        bytes_review_fmt = "%d/%d bytes. Review, then Send.",
-        bytes_too_long_fmt = "%d/%d bytes - too long, shorten it!",
+        bytes_ms_fmt = "%d/%d - %dms",
+        bytes_glossary_fmt = "%d/%d - glossary",
+        bytes_too_long_fmt = "%d/%d - too long!",
         error_fmt = "Error: %s",
         queue_full = "Queue full - try again.",
         nothing_verify = "Nothing to verify - translate first.",
@@ -85,19 +85,19 @@ local LOCALES = {
         langNames = { en = "英文", zh = "中文" },
         translate = "翻译", verify = "回译", send_fmt = "发%s",
         nothing_send = "没有可发送的内容。",
-        too_long_fmt = "太长了：%d/%d 字节。",
+        too_long_fmt = "太长：%d/%d",
         whisper_target = "请输入密语对象。",
         channel_number = "请输入频道编号。",
         not_in_channel_fmt = "未加入频道'%s'。",
-        dup_blocked = "重复消息已拦截(2秒)。",
+        dup_blocked = "重复已拦截(2秒)",
         sent_fmt = "已发送至%s。",
         type_first = "请先输入内容。",
         wt_not_loaded = "WoWTranslate 插件未加载。",
         dll_not_responding = "WoWTranslate.dll 无响应。",
-        glossary_match = "词典命中 - 请确认后发送。",
         translating = "翻译中...",
-        bytes_review_fmt = "%d/%d 字节。确认后发送。",
-        bytes_too_long_fmt = "%d/%d 字节 - 太长，请精简！",
+        bytes_ms_fmt = "%d/%d - %dms",
+        bytes_glossary_fmt = "%d/%d - 词典",
+        bytes_too_long_fmt = "%d/%d - 太长！",
         error_fmt = "错误：%s",
         queue_full = "队列已满 - 请重试。",
         nothing_verify = "请先翻译再回译。",
@@ -610,7 +610,7 @@ local function DoTranslate(sendAfter)
                 if sendAfter then
                     DoSend(exact)
                 else
-                    Status(L.glossary_match, 0.4, 1, 0.4)
+                    Status(string.format(L.bytes_glossary_fmt, string.len(exact), MAX_CHAT_BYTES), 0.4, 1, 0.4)
                 end
                 return
             end
@@ -627,6 +627,7 @@ local function DoTranslate(sendAfter)
     if verifyText then verifyText:SetText("") end
     Status(L.translating, 0.8, 0.8, 0.4)
 
+    local startedAt = GetTime()
     local ok = WoWTranslate_API.TranslateOutgoing(toTranslate, function(translation, err)
         translating = false
         translateButton:Enable()
@@ -635,12 +636,13 @@ local function DoTranslate(sendAfter)
         else
             previewBox:SetText(translation)
             local bytes = string.len(translation)
+            local ms = math.floor((GetTime() - startedAt) * 1000 + 0.5)
             if bytes > MAX_CHAT_BYTES then
                 Status(string.format(L.bytes_too_long_fmt, bytes, MAX_CHAT_BYTES), 1, 0.4, 0.4)
             elseif sendAfter then
                 DoSend(translation)
             else
-                Status(string.format(L.bytes_review_fmt, bytes, MAX_CHAT_BYTES), 0.4, 1, 0.4)
+                Status(string.format(L.bytes_ms_fmt, bytes, MAX_CHAT_BYTES, ms), 0.4, 1, 0.4)
             end
         end
     end)
@@ -856,6 +858,10 @@ local function CreateUI()
     statusText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -58, -8)
     statusText:SetJustifyH("RIGHT")
     statusText:SetWidth(140)
+    -- one line, slightly smaller than the rest of the UI
+    local sFont, _, sFlags = statusText:GetFont()
+    if sFont then statusText:SetFont(sFont, 9, sFlags) end
+    statusText:SetHeight(10)
 
     -- settings panel (expands below the box via the cfg button, or above
     -- when the box sits too close to the bottom of the screen)
