@@ -218,6 +218,7 @@ local function ApplyAlpha()
     ApplyAlphaTo(inputBox, a)
     ApplyAlphaTo(previewBox, a)
     ApplyAlphaTo(targetBox, a)
+    ApplyAlphaTo(settingsFrame, a)
 end
 
 local function Status(msg, r, g, b)
@@ -906,6 +907,13 @@ local function CreateUI()
 
     alphaValueLabel = settingsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     alphaValueLabel:SetPoint("LEFT", alphaSlider, "RIGHT", 10, 0)
+
+    local verText = settingsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    verText:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -8, -8)
+    local vFont, _, vFlags = verText:GetFont()
+    if vFont then verText:SetFont(vFont, 9, vFlags) end
+    local version = GetAddOnMetadata and GetAddOnMetadata("WTBox", "Version")
+    verText:SetText("|cff555555v" .. (version or "?") .. "|r")
 
     local function ToggleSettingsPanel()
         if settingsFrame:IsVisible() then
