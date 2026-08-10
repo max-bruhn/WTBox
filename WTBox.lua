@@ -449,7 +449,9 @@ local function DoSend(text)
     Status("Sent to " .. ch.label .. ".", 0.4, 1, 0.4)
 end
 
-local function DoTranslate()
+-- sendAfter: translate and immediately post the result (Send CN with an
+-- untranslated input) - saves the extra Translate click
+local function DoTranslate(sendAfter)
     if translating then return end
     local text = inputBox:GetText()
     if not text or text == "" then
@@ -475,7 +477,11 @@ local function DoTranslate()
         local exact = WoWTranslate_CheckOutGlossaryExact(text)
         if exact then
             previewBox:SetText(exact)
-            Status("Glossary match - review & Send.", 0.4, 1, 0.4)
+            if sendAfter then
+                DoSend(exact)
+            else
+                Status("Glossary match - review & Send.", 0.4, 1, 0.4)
+            end
             return
         end
     end
@@ -502,6 +508,8 @@ local function DoTranslate()
             local bytes = string.len(translation)
             if bytes > MAX_CHAT_BYTES then
                 Status(bytes .. "/" .. MAX_CHAT_BYTES .. " bytes - too long, shorten it!", 1, 0.4, 0.4)
+            elseif sendAfter then
+                DoSend(translation)
             else
                 Status(bytes .. "/" .. MAX_CHAT_BYTES .. " bytes. Review, then Send.", 0.4, 1, 0.4)
             end
@@ -693,7 +701,15 @@ local function CreateUI()
     translateButton = MakeButton("WTBoxTranslateButton", 68, "Translate", DoTranslate)
     translateButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 7)
 
-    local sendCN = MakeButton("WTBoxSendButton", 64, "Send CN", function() DoSend(previewBox:GetText()) end)
+    local sendCN = MakeButton("WTBoxSendButton", 64, "Send CN", function()
+        local preview = previewBox:GetText()
+        if preview ~= "" then
+            DoSend(preview)
+        else
+            -- nothing translated yet: translate the input and post directly
+            DoTranslate(true)
+        end
+    end)
     sendCN:SetPoint("LEFT", translateButton, "RIGHT", 3, 0)
 
     local sendEN = MakeButton("WTBoxSendENButton", 64, "Send EN", function() DoSend(inputBox:GetText()) end)
