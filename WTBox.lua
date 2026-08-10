@@ -172,7 +172,7 @@ end
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
-local settingsFrame, pinCheck, immersiveCheck, styleButton, alphaSlider, alphaValueLabel
+local settingsFrame, pinCheck, immersiveCheck, styleButton, applyButton, alphaSlider, alphaValueLabel
 local channelPopup
 local channelButtons = {}
 local lastSendText, lastSendAt = nil, 0
@@ -280,7 +280,7 @@ local function SkinPanel(f, alpha)
     f:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
 end
 
-local function SkinButtonFrame(b)
+local function SkinButtonFrame(b, keepArt)
     if STYLE == "pfui" and pfUI.api.SkinButton then
         local ok = pcall(pfUI.api.SkinButton, b)
         if ok then return end
@@ -293,18 +293,25 @@ local function SkinButtonFrame(b)
     if fN then b:SetTextFontObject(fN) end
     if fH then b:SetHighlightFontObject(fH) end
     if fD then b:SetDisabledFontObject(fD) end
-    if STYLE ~= "classic" then
-        -- modern (also the fallback when pfUI's skin call fails): strip the
-        -- Blizzard art, flat panel, subtle hover overlay
-        b:SetNormalTexture("")
-        b:SetPushedTexture("")
-        b:SetDisabledTexture("")
-        SkinPanel(b, 0.9)
-        b:SetBackdropColor(0.14, 0.14, 0.14, 0.9)
-        b:SetHighlightTexture("Interface\\BUTTONS\\WHITE8X8")
-        local hl = b:GetHighlightTexture()
-        if hl then hl:SetAlpha(0.1) end
-    end
+    -- keepArt: keep the Blizzard red button art (used for Apply, where the
+    -- attention-grabbing color is wanted)
+    if keepArt then return end
+    -- muted dark flat buttons for both built-in styles: the red template art
+    -- is too dominant as the box's everyday buttons
+    b:SetNormalTexture("")
+    b:SetPushedTexture("")
+    b:SetDisabledTexture("")
+    local px = GetPixel()
+    b:SetBackdrop({
+        bgFile = "Interface\\BUTTONS\\WHITE8X8", tile = false, tileSize = 0,
+        edgeFile = "Interface\\BUTTONS\\WHITE8X8", edgeSize = px,
+        insets = { left = -px, right = -px, top = -px, bottom = -px },
+    })
+    b:SetBackdropColor(0.1, 0.1, 0.1, 0.8)
+    b:SetBackdropBorderColor(0.25, 0.25, 0.25, 1)
+    b:SetHighlightTexture("Interface\\BUTTONS\\WHITE8X8")
+    local hl = b:GetHighlightTexture()
+    if hl then hl:SetAlpha(0.1) end
 end
 
 -- Background opacity: text is untouched, only the backdrop fades.
@@ -419,6 +426,14 @@ local function SyncSettingsUI()
     immersiveCheck:SetChecked(WTBoxDB.immersive and 1 or nil)
     if styleButton then
         styleButton:SetText(string.format(L.style_fmt, L.styleNames[CurrentStyleKey()]))
+    end
+    if applyButton then
+        -- nothing to apply when the selected style is already active
+        if CurrentStyleKey() == STYLE then
+            applyButton:Disable()
+        else
+            applyButton:Enable()
+        end
     end
     local pct = math.floor(GetAlpha() * 100 + 0.5)
     alphaSlider:SetValue(pct)
@@ -921,7 +936,7 @@ local function MakeEditBox(name, width)
     return eb
 end
 
-local function MakeButton(name, width, text, onClick, parent)
+local function MakeButton(name, width, text, onClick, parent, keepArt)
     local b = CreateFrame("Button", name, parent or frame, "UIPanelButtonTemplate")
     b:SetWidth(width)
     b:SetHeight(18)
@@ -933,7 +948,7 @@ local function MakeButton(name, width, text, onClick, parent)
         TouchActivity()
         onClick()
     end)
-    SkinButtonFrame(b)
+    SkinButtonFrame(b, keepArt)
     return b
 end
 
@@ -1150,10 +1165,10 @@ local function CreateSettingsUI()
         whileDead = 1,
         hideOnEscape = 1,
     }
-    local applyBtn = MakeButton("WTBoxStyleApplyButton", 50, L.apply, function()
+    applyButton = MakeButton("WTBoxStyleApplyButton", 50, L.apply, function()
         StaticPopup_Show("WTBOX_RELOAD_UI")
-    end, settingsFrame)
-    applyBtn:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -12, -30)
+    end, settingsFrame, true)
+    applyButton:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -12, -30)
 
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
