@@ -192,49 +192,6 @@ local function IsOver(f)
     return x >= f:GetLeft() and x <= f:GetRight() and y >= f:GetBottom() and y <= f:GetTop()
 end
 
-local function EnsureFadeTicker()
-    if fadeTicker then return end
-    fadeTicker = CreateFrame("Frame")
-    fadeTicker:Hide()
-    fadeTicker:SetScript("OnUpdate", function()
-        local now = GetTime()
-        if fade.focused or IsOver(frame) or IsOver(settingsFrame) or IsOver(channelPopup) then
-            fade.last = now
-        end
-        local desired = ((now - fade.last) < IDLE_SECONDS) and 1 or 0
-        if desired ~= fade.target then
-            fade.target = desired
-            fade.from = frame:GetAlpha()
-            fade.start = now
-            fade.dur = (desired == 1) and FADE_IN_TIME or FADE_OUT_TIME
-        end
-        if frame:GetAlpha() ~= fade.target then
-            local p = (now - fade.start) / fade.dur
-            if p >= 1 then
-                frame:SetAlpha(fade.target)
-            else
-                -- smoothstep: ease in, ease out
-                local e = p * p * (3 - 2 * p)
-                frame:SetAlpha(fade.from + (fade.target - fade.from) * e)
-            end
-        end
-    end)
-end
-
-local function ApplyImmersive()
-    if WTBoxDB.immersive and frame and frame:IsVisible() then
-        EnsureFadeTicker()
-        TouchActivity()
-        fade.target = 1
-        frame:SetAlpha(1)
-        fadeTicker:Show()
-    else
-        if fadeTicker then fadeTicker:Hide() end
-        if frame then frame:SetAlpha(1) end
-        fade.target = 1
-    end
-end
-
 -- ============================================================================
 -- pfUI-aware styling helpers (fall back to plain style without pfUI)
 -- ============================================================================
@@ -293,6 +250,66 @@ local function ApplyAlpha()
     ApplyAlphaTo(previewBox, a)
     ApplyAlphaTo(targetBox, a)
     ApplyAlphaTo(settingsFrame, a)
+end
+
+-- Set the immersive fade level. The 1.12 client cascades SetAlpha as an
+-- ABSOLUTE value into child frames, clobbering the backdrop-opacity setting -
+-- so after each step the saved background opacity is re-applied, scaled by
+-- the fade level.
+local function ApplyFadeAlpha(v)
+    frame:SetAlpha(v)
+    local a = GetAlpha() * v
+    ApplyAlphaTo(frame, a)
+    ApplyAlphaTo(inputBox, a)
+    ApplyAlphaTo(previewBox, a)
+    ApplyAlphaTo(targetBox, a)
+    ApplyAlphaTo(settingsFrame, a)
+end
+
+local function EnsureFadeTicker()
+    if fadeTicker then return end
+    fadeTicker = CreateFrame("Frame")
+    fadeTicker:Hide()
+    fadeTicker:SetScript("OnUpdate", function()
+        local now = GetTime()
+        if fade.focused or IsOver(frame) or IsOver(settingsFrame) or IsOver(channelPopup) then
+            fade.last = now
+        end
+        local desired = ((now - fade.last) < IDLE_SECONDS) and 1 or 0
+        if desired ~= fade.target then
+            fade.target = desired
+            fade.from = frame:GetAlpha()
+            fade.start = now
+            fade.dur = (desired == 1) and FADE_IN_TIME or FADE_OUT_TIME
+        end
+        if frame:GetAlpha() ~= fade.target then
+            local p = (now - fade.start) / fade.dur
+            if p >= 1 then
+                ApplyFadeAlpha(fade.target)
+            else
+                -- smoothstep: ease in, ease out
+                local e = p * p * (3 - 2 * p)
+                ApplyFadeAlpha(fade.from + (fade.target - fade.from) * e)
+            end
+        end
+    end)
+end
+
+local function ApplyImmersive()
+    if WTBoxDB.immersive and frame and frame:IsVisible() then
+        EnsureFadeTicker()
+        TouchActivity()
+        fade.target = 1
+        ApplyFadeAlpha(1)
+        fadeTicker:Show()
+    else
+        if fadeTicker then fadeTicker:Hide() end
+        if frame then
+            frame:SetAlpha(1)
+            ApplyAlpha()   -- restore the exact saved backdrop opacity
+        end
+        fade.target = 1
+    end
 end
 
 local function Status(msg, r, g, b)
@@ -1179,6 +1196,9 @@ end)
 BINDING_HEADER_WTBOX = "WTBox"
 BINDING_NAME_WTBOX_TOGGLE = "Open box + focus input"
 function WTBox_Hotkey()
+    -- act on key UP only: focusing during key-down would let that key's
+    -- character event land in the freshly focused input box
+    if keystate ~= "up" then return end
     if not frame then return end
     frame:Show()
     inputBox:SetFocus()
