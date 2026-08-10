@@ -6,20 +6,24 @@
 WTBoxDB = WTBoxDB or {}
 
 local CHANNELS = {
-    { key = "SAY",          label = "Say",     color = "|cffffffff" },
-    { key = "YELL",         label = "Yell",    color = "|cffff4040" },
-    { key = "PARTY",        label = "Party",   color = "|cffaaaaff" },
-    { key = "RAID",         label = "Raid",    color = "|cffff7f00" },
-    { key = "BATTLEGROUND", label = "BG",      color = "|cffff7f00" },
-    { key = "GUILD",        label = "Guild",   color = "|cff40ff40" },
-    { key = "WHISPER",      label = "Whisper", color = "|cffff80ff" },
+    { key = "SAY",          label = "Say",     short = "S",  color = "|cffffffff" },
+    { key = "YELL",         label = "Yell",    short = "Y",  color = "|cffff4040" },
+    { key = "PARTY",        label = "Party",   short = "P",  color = "|cffaaaaff" },
+    { key = "RAID",         label = "Raid",    short = "R",  color = "|cffff7f00" },
+    { key = "BATTLEGROUND", label = "BG",      short = "BG", color = "|cffffc0c0" },
+    { key = "GUILD",        label = "Guild",   short = "G",  color = "|cff40ff40" },
+    { key = "WHISPER",      label = "Whisper", short = "W",  color = "|cffff80ff" },
 }
+local IDX = { SAY = 1, YELL = 2, PARTY = 3, RAID = 4, BATTLEGROUND = 5, GUILD = 6, WHISPER = 7 }
 
 local MAX_CHAT_BYTES = 255
-local frame, inputBox, previewBox, statusText, channelButton, targetBox, translateButton
+local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
+local channelButtons = {}
 local translating = false
 local verifying = false
+local manualChannel = false     -- user clicked a channel this open; smart-select stands down
+local lastWhisperFrom = nil
 
 -- ============================================================================
 -- pfUI-aware styling helpers (fall back to plain style without pfUI)
@@ -49,6 +53,35 @@ local function SkinButtonFrame(b)
         local ok = pcall(pfUI.api.SkinButton, b)
         if ok then return end
     end
+end
+
+-- Background opacity: text is untouched, only the backdrop fades.
+-- pfUI backdrops live on a child frame (f.backdrop) with no text on it,
+-- so SetAlpha there fades background+border only. The fallback style
+-- re-tints the backdrop color instead.
+local function ApplyAlphaTo(f, alpha)
+    if not f then return end
+    if f.backdrop and f.backdrop.SetAlpha then
+        f.backdrop:SetAlpha(alpha)
+    elseif f.SetBackdropColor then
+        f:SetBackdropColor(0.06, 0.06, 0.06, alpha)
+    end
+end
+
+local function GetAlpha()
+    local a = WTBoxDB.alpha
+    if a == nil then a = 0.85 end
+    if a < 0 then a = 0 end
+    if a > 1 then a = 1 end
+    return a
+end
+
+local function ApplyAlpha()
+    local a = GetAlpha()
+    ApplyAlphaTo(frame, a)
+    ApplyAlphaTo(inputBox, a)
+    ApplyAlphaTo(previewBox, a)
+    ApplyAlphaTo(targetBox, a)
 end
 
 local function Status(msg, r, g, b)
@@ -82,7 +115,7 @@ local function EnsureOnScreen()
 end
 
 -- ============================================================================
--- Core logic
+-- Channel selection: quick buttons + context-aware preselect
 -- ============================================================================
 
 local function CurrentChannel()
@@ -91,23 +124,57 @@ local function CurrentChannel()
     return CHANNELS[i], i
 end
 
-local function UpdateChannelButton()
+local function UpdateChannelButtons()
+    local _, active = CurrentChannel()
+    for i, b in ipairs(channelButtons) do
+        local ch = CHANNELS[i]
+        if i == active then
+            b:SetText(ch.color .. ch.short .. "|r")
+        else
+            b:SetText("|cff777777" .. ch.short .. "|r")
+        end
+    end
     local ch = CurrentChannel()
-    channelButton:SetText(ch.color .. ch.label .. "|r")
     if ch.key == "WHISPER" then
         targetBox:Show()
+        if targetBox:GetText() == "" and lastWhisperFrom then
+            targetBox:SetText(lastWhisperFrom)
+        end
     else
         targetBox:Hide()
     end
 end
 
-local function CycleChannel()
-    local _, i = CurrentChannel()
-    i = i + 1
-    if not CHANNELS[i] then i = 1 end
+local function SelectChannel(i, manual)
     WTBoxDB.channel = i
-    UpdateChannelButton()
+    if manual then manualChannel = true end
+    UpdateChannelButtons()
 end
+
+local function InBattleground()
+    for i = 1, 3 do
+        if GetBattlefieldStatus and GetBattlefieldStatus(i) == "active" then
+            return true
+        end
+    end
+    return false
+end
+
+local function SmartSelect()
+    if InBattleground() then
+        SelectChannel(IDX.BATTLEGROUND)
+    elseif GetNumRaidMembers() > 0 then
+        SelectChannel(IDX.RAID)
+    elseif GetNumPartyMembers() > 0 then
+        SelectChannel(IDX.PARTY)
+    else
+        SelectChannel(IDX.SAY)
+    end
+end
+
+-- ============================================================================
+-- Core logic
+-- ============================================================================
 
 local function DoSend(text)
     if not text or text == "" then
@@ -280,34 +347,52 @@ local function CreateUI()
         WTBoxDB.posX = x - ux
         WTBoxDB.posY = y - uy
     end)
-    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameStrata("MEDIUM")
+    frame:SetFrameLevel(20)
     if WTBoxDB.posX then
         frame:SetPoint("CENTER", UIParent, "CENTER", WTBoxDB.posX, WTBoxDB.posY)
     else
         -- default: bottom right, just above pfUI's right chat dock
         frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -15, 235)
     end
-    frame:SetScript("OnShow", EnsureOnScreen)
+    frame:SetScript("OnShow", function()
+        EnsureOnScreen()
+        if not manualChannel then SmartSelect() end
+        UpdateChannelButtons()
+    end)
+    frame:SetScript("OnHide", function()
+        manualChannel = false
+    end)
     frame:Hide()
 
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -7)
-    title:SetText("|cff33ffccWT|rBox  |cff666666EN>ZH|r")
+    title:SetText("|cff33ffccWT|rBox")
 
     local close = MakeButton("WTBoxCloseButton", 16, "x", function() frame:Hide() end)
     close:SetHeight(16)
     close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -5)
 
-    channelButton = MakeButton("WTBoxChannelButton", 54, "", CycleChannel)
-    channelButton:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -24)
+    -- quick channel buttons
+    local widths = { 24, 24, 24, 24, 28, 24, 24 }
+    local prev = nil
+    for i = 1, 7 do
+        local idx = i
+        local b = MakeButton("WTBoxChan" .. CHANNELS[i].key, widths[i], CHANNELS[i].short,
+            function() SelectChannel(idx, true) end)
+        if prev then
+            b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
+        else
+            b:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -24)
+        end
+        channelButtons[i] = b
+        prev = b
+    end
 
-    targetBox = MakeEditBox("WTBoxTargetBox", 74)
-    targetBox:SetPoint("LEFT", channelButton, "RIGHT", 4, 0)
+    targetBox = MakeEditBox("WTBoxTargetBox", 90)
+    targetBox:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     targetBox:SetMaxLetters(12)
     targetBox:SetScript("OnEnterPressed", function() inputBox:SetFocus() end)
-
-    translateButton = MakeButton("WTBoxTranslateButton", 70, "Translate", DoTranslate)
-    translateButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -24)
 
     inputBox = MakeEditBox("WTBoxInputBox", 284)
     inputBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -46)
@@ -325,31 +410,38 @@ local function CreateUI()
     verifyText:SetJustifyH("LEFT")
     verifyText:SetJustifyV("TOP")
 
-    local sendCN = MakeButton("WTBoxSendButton", 72, "Send CN", function() DoSend(previewBox:GetText()) end)
-    sendCN:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 7)
+    translateButton = MakeButton("WTBoxTranslateButton", 68, "Translate", DoTranslate)
+    translateButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 7)
 
-    local sendEN = MakeButton("WTBoxSendENButton", 72, "Send EN", function() DoSend(inputBox:GetText()) end)
-    sendEN:SetPoint("LEFT", sendCN, "RIGHT", 4, 0)
+    local sendCN = MakeButton("WTBoxSendButton", 64, "Send CN", function() DoSend(previewBox:GetText()) end)
+    sendCN:SetPoint("LEFT", translateButton, "RIGHT", 3, 0)
 
-    verifyButton = MakeButton("WTBoxVerifyButton", 56, "Verify", DoVerify)
-    verifyButton:SetPoint("LEFT", sendEN, "RIGHT", 4, 0)
+    local sendEN = MakeButton("WTBoxSendENButton", 64, "Send EN", function() DoSend(inputBox:GetText()) end)
+    sendEN:SetPoint("LEFT", sendCN, "RIGHT", 3, 0)
+
+    verifyButton = MakeButton("WTBoxVerifyButton", 50, "Verify", DoVerify)
+    verifyButton:SetPoint("LEFT", sendEN, "RIGHT", 3, 0)
 
     statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     statusText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -26, -8)
     statusText:SetJustifyH("RIGHT")
     statusText:SetWidth(170)
 
-    UpdateChannelButton()
+    ApplyAlpha()
+    UpdateChannelButtons()
 end
 
 local function ToggleBox(prefill)
     if not frame then return end
     if frame:IsVisible() and (not prefill or prefill == "") then
-        frame:Hide()
+        if WTBoxDB.pinned then
+            inputBox:SetFocus()
+        else
+            frame:Hide()
+        end
         return
     end
     frame:Show()
-    EnsureOnScreen()
     if prefill and prefill ~= "" then
         inputBox:SetText(prefill)
         DoTranslate()
@@ -369,15 +461,30 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("VARIABLES_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("CHAT_MSG_WHISPER")
+eventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
+eventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
 eventFrame:SetScript("OnEvent", function()
-    if event == "VARIABLES_LOADED" then
+    if event == "CHAT_MSG_WHISPER" then
+        lastWhisperFrom = arg2
+    elseif event == "VARIABLES_LOADED" then
         CreateUI()
         local n = 0
         if WTBox_MergeGlossaries then n = WTBox_MergeGlossaries() end
-        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r loaded. /wtb to open the translate box." ..
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r loaded. /wtb to open, /wtb help for options." ..
             (n > 0 and (" Merged " .. n .. " custom glossary entries.") or ""))
+        if WTBoxDB.pinned then
+            frame:Show()
+        end
     elseif event == "PLAYER_ENTERING_WORLD" then
         ApplyChatLogging()
+        if frame and frame:IsVisible() and not manualChannel then
+            SmartSelect()
+        end
+    elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
+        if frame and frame:IsVisible() and not manualChannel then
+            SmartSelect()
+        end
     end
 end)
 
@@ -392,6 +499,14 @@ SlashCmdList["WTBOX"] = function(msg)
         WTBoxDB.chatlog = false
         if LoggingChat then LoggingChat(nil) end
         DEFAULT_CHAT_FRAME:AddMessage("WTBox: chat logging OFF")
+    elseif msg == "pin" then
+        WTBoxDB.pinned = not WTBoxDB.pinned
+        if WTBoxDB.pinned then
+            if frame then frame:Show() end
+            DEFAULT_CHAT_FRAME:AddMessage("WTBox: pinned - stays open (also across logins). /wtb pin to unpin.")
+        else
+            DEFAULT_CHAT_FRAME:AddMessage("WTBox: unpinned.")
+        end
     elseif msg == "reset" then
         WTBoxDB.posX = nil
         WTBoxDB.posY = nil
@@ -400,7 +515,28 @@ SlashCmdList["WTBOX"] = function(msg)
             frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -15, 235)
             frame:Show()
         end
+    elseif msg == "help" then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r commands:")
+        DEFAULT_CHAT_FRAME:AddMessage("/wtb            - toggle the box")
+        DEFAULT_CHAT_FRAME:AddMessage("/wtb <text>     - open and translate <text>")
+        DEFAULT_CHAT_FRAME:AddMessage("/wtb pin        - keep the box always open")
+        DEFAULT_CHAT_FRAME:AddMessage("/wtb alpha <0-100> - background opacity")
+        DEFAULT_CHAT_FRAME:AddMessage("/wtb reset      - reset position")
+        DEFAULT_CHAT_FRAME:AddMessage("/wtb log on|off - chat logging for glossary mining")
     else
-        ToggleBox(msg)
+        local handled = false
+        for num in string.gfind(msg, "^alpha (%d+)$") do
+            local a = tonumber(num)
+            if a then
+                if a > 100 then a = 100 end
+                WTBoxDB.alpha = a / 100
+                ApplyAlpha()
+                DEFAULT_CHAT_FRAME:AddMessage("WTBox: background opacity " .. a .. "%")
+            end
+            handled = true
+        end
+        if not handled then
+            ToggleBox(msg)
+        end
     end
 end
