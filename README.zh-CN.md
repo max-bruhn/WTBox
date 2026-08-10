@@ -10,13 +10,16 @@ WTBox 让你逐条翻译消息，并发送到你想要的频道。发送前还�
 
 三种界面风格，可在设置中切换：
 
-**现代**（默认）
+### 现代（默认）
+
 ![现代风格](screenshot-modern.png)
 
-**经典**
+### 经典
+
 ![经典风格](screenshot-classic.png)
 
-**pfUI 匹配**（已加载 pfUI 时）
+### pfUI 匹配（已加载 pfUI 时）
+
 ![pfUI 风格](screenshot-pfui.png)
 
 界面支持中文，翻译方向跟随你的 WoWTranslate 设置（中文玩家设置 zh→en 即可获得中译英输入框）。

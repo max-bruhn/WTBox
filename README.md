@@ -10,13 +10,16 @@ You get a small chatbox-like window you can **move, pin and hide**. Show it with
 
 Three looks — pick yours in the settings:
 
-**Modern** (default)
+### Modern (default)
+
 ![Modern style](screenshot-modern.png)
 
-**Classic**
+### Classic
+
 ![Classic style](screenshot-classic.png)
 
-**pfUI-matched** (when you run pfUI)
+### pfUI-matched (when you run pfUI)
+
 ![pfUI style](screenshot-pfui.png)
 
 ## How it works
