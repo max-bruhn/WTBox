@@ -2,7 +2,7 @@
 ## Title: WTBox
 ## Notes: Translation box built on WoWTranslate. Write EN<->ZH, verify the result, post to any channel. Type /wtb
 ## Author: Ronniel
-## Version: 1.2.1
+## Version: 1.3
 ## Dependencies: WoWTranslate
 ## SavedVariables: WTBoxDB
 
