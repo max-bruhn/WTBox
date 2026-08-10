@@ -12,9 +12,12 @@ local CHANNELS = {
     { key = "RAID",         label = "Raid",    short = "R",  color = "|cffff7f00" },
     { key = "BATTLEGROUND", label = "BG",      short = "BG", color = "|cffffc0c0" },
     { key = "GUILD",        label = "Guild",   short = "G",  color = "|cff40ff40" },
+    { key = "OFFICER",      label = "Officer", short = "O",  color = "|cff40c040" },
     { key = "WHISPER",      label = "Whisper", short = "W",  color = "|cffff80ff" },
+    { key = "CHANNEL",      label = "Channel", short = "Ch", color = "|cffffb380" },
 }
-local IDX = { SAY = 1, YELL = 2, PARTY = 3, RAID = 4, BATTLEGROUND = 5, GUILD = 6, WHISPER = 7 }
+local IDX = { SAY = 1, YELL = 2, PARTY = 3, RAID = 4, BATTLEGROUND = 5, GUILD = 6,
+              OFFICER = 7, WHISPER = 8, CHANNEL = 9 }
 
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
@@ -142,6 +145,18 @@ local function CurrentChannel()
     return CHANNELS[i], i
 end
 
+-- Find the numbered channel whose name contains "World" (Turtle-style servers)
+local function FindWorldChannel()
+    local list = { GetChannelList() }
+    for i = 1, table.getn(list), 2 do
+        local name = list[i + 1]
+        if type(name) == "string" and string.find(name, "World") then
+            return list[i]
+        end
+    end
+    return nil
+end
+
 local function UpdateChannelButtons()
     local current, active = CurrentChannel()
     for i, b in ipairs(channelButtons) do
@@ -154,8 +169,20 @@ local function UpdateChannelButtons()
     end
     if current.key == "WHISPER" then
         targetBox:Show()
+        -- leftover channel number from Ch mode is not a name
+        if tonumber(targetBox:GetText()) then targetBox:SetText("") end
         if targetBox:GetText() == "" and lastWhisperFrom then
             targetBox:SetText(lastWhisperFrom)
+        end
+    elseif current.key == "CHANNEL" then
+        targetBox:Show()
+        -- leftover whisper name is not a channel number
+        if targetBox:GetText() ~= "" and not tonumber(targetBox:GetText()) then
+            targetBox:SetText("")
+        end
+        if targetBox:GetText() == "" then
+            local num = WTBoxDB.channelNum or FindWorldChannel()
+            if num then targetBox:SetText(tostring(num)) end
         end
     else
         targetBox:Hide()
@@ -211,11 +238,17 @@ local function DoSend(text)
             targetBox:SetFocus()
             return
         end
+    elseif ch.key == "CHANNEL" then
+        target = tonumber(targetBox:GetText())
+        if not target then
+            Status("Enter a channel number.", 1, 0.4, 0.4)
+            targetBox:SetFocus()
+            return
+        end
+        WTBoxDB.channelNum = target
     end
     SendChatMessage(text, ch.key, nil, target)
-    inputBox:SetText("")
-    previewBox:SetText("")
-    if verifyText then verifyText:SetText("") end
+    -- inputs are kept on purpose: re-send in English or to another channel
     Status("Sent to " .. ch.label .. ".", 0.4, 1, 0.4)
 end
 
@@ -334,6 +367,7 @@ local function MakeEditBox(name, width)
     SkinPanel(eb, 0.6)
     eb:SetTextInsets(5, 5, 0, 0)
     eb:SetScript("OnEscapePressed", function() this:ClearFocus() end)
+    eb:SetScript("OnDoubleClick", function() this:HighlightText() end)
     return eb
 end
 
@@ -349,7 +383,7 @@ end
 
 local function CreateUI()
     frame = CreateFrame("Frame", "WTBoxFrame", UIParent)
-    frame:SetWidth(300)
+    frame:SetWidth(340)
     frame:SetHeight(146)
     SkinPanel(frame, 0.85)
     frame:SetMovable(true)
@@ -393,9 +427,9 @@ local function CreateUI()
     close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -5)
 
     -- quick channel buttons
-    local widths = { 24, 24, 24, 24, 28, 24, 24 }
+    local widths = { 24, 24, 24, 24, 28, 24, 24, 24, 28 }
     local prev = nil
-    for i = 1, 7 do
+    for i = 1, 9 do
         local idx = i
         local b = MakeButton("WTBoxChan" .. CHANNELS[i].key, widths[i], CHANNELS[i].short,
             function() SelectChannel(idx, true) end)
@@ -408,23 +442,42 @@ local function CreateUI()
         prev = b
     end
 
-    targetBox = MakeEditBox("WTBoxTargetBox", 90)
+    targetBox = MakeEditBox("WTBoxTargetBox", 78)
     targetBox:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     targetBox:SetMaxLetters(12)
     targetBox:SetScript("OnEnterPressed", function() inputBox:SetFocus() end)
 
-    inputBox = MakeEditBox("WTBoxInputBox", 284)
+    inputBox = MakeEditBox("WTBoxInputBox", 324)
     inputBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -46)
+    inputBox:SetTextInsets(5, 16, 0, 0)
     inputBox:SetScript("OnEscapePressed", function() frame:Hide() end)
     inputBox:SetScript("OnEnterPressed", DoTranslate)
 
-    previewBox = MakeEditBox("WTBoxPreviewBox", 284)
+    -- subtle clear button inside the right end of the input
+    local clearBtn = CreateFrame("Button", "WTBoxClearButton", frame)
+    clearBtn:SetWidth(12)
+    clearBtn:SetHeight(12)
+    clearBtn:SetPoint("RIGHT", inputBox, "RIGHT", -3, 0)
+    clearBtn:SetFrameLevel(inputBox:GetFrameLevel() + 2)
+    local clearLabel = clearBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    clearLabel:SetAllPoints(clearBtn)
+    clearLabel:SetText("|cff777777x|r")
+    clearBtn:SetScript("OnClick", function()
+        inputBox:SetText("")
+        previewBox:SetText("")
+        if verifyText then verifyText:SetText("") end
+        Status("")
+    end)
+    clearBtn:SetScript("OnEnter", function() clearLabel:SetText("|cffffffffx|r") end)
+    clearBtn:SetScript("OnLeave", function() clearLabel:SetText("|cff777777x|r") end)
+
+    previewBox = MakeEditBox("WTBoxPreviewBox", 324)
     previewBox:SetPoint("TOPLEFT", inputBox, "BOTTOMLEFT", 0, -4)
     previewBox:SetScript("OnEnterPressed", function() DoSend(previewBox:GetText()) end)
 
     verifyText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     verifyText:SetPoint("TOPLEFT", previewBox, "BOTTOMLEFT", 2, -3)
-    verifyText:SetWidth(280)
+    verifyText:SetWidth(320)
     verifyText:SetHeight(24)
     verifyText:SetJustifyH("LEFT")
     verifyText:SetJustifyV("TOP")
@@ -449,7 +502,7 @@ local function CreateUI()
     -- settings panel (expands below the box via the cfg button, or above
     -- when the box sits too close to the bottom of the screen)
     settingsFrame = CreateFrame("Frame", "WTBoxSettings", frame)
-    settingsFrame:SetWidth(300)
+    settingsFrame:SetWidth(340)
     settingsFrame:SetHeight(74)
     settingsFrame:SetFrameLevel(frame:GetFrameLevel() + 5)
     SkinPanel(settingsFrame, 0.85)
