@@ -299,8 +299,24 @@ local function SkinButtonFrame(b, keepArt)
     -- keepArt: keep the Blizzard red button art (used for Apply, where the
     -- attention-grabbing color is wanted)
     if keepArt then return end
-    -- muted dark flat buttons for both built-in styles: the red template art
-    -- is too dominant as the box's everyday buttons
+    if STYLE == "classic" then
+        -- keep the Blizzard beveled button SHAPE, but mute the red art to a
+        -- neutral charcoal: desaturate (where the GPU supports it) + darken
+        local nt = b:GetNormalTexture()
+        local pt = b:GetPushedTexture()
+        if nt then
+            pcall(nt.SetDesaturated, nt, 1)
+            nt:SetVertexColor(0.55, 0.55, 0.55)
+            nt:SetAlpha(0.9)
+        end
+        if pt then
+            pcall(pt.SetDesaturated, pt, 1)
+            pt:SetVertexColor(0.45, 0.45, 0.45)
+            pt:SetAlpha(0.9)
+        end
+        return
+    end
+    -- modern: muted dark flat buttons
     b:SetNormalTexture("")
     b:SetPushedTexture("")
     b:SetDisabledTexture("")
@@ -1039,7 +1055,8 @@ local function CreateMainUI()
     inputBox = MakeEditBox("WTBoxInputBox", 324)
     inputBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -46)
     inputBox:SetTextInsets(5, 16, 0, 0)
-    inputBox:SetScript("OnEscapePressed", function() frame:Hide() end)
+    -- Escape releases focus only (MakeEditBox default); hiding the whole
+    -- window on Escape threw players out of the box mid-thought
     -- Enter = translate AND post in one go: combat callouts are the default
     -- use case. The Translate button is the review-first path.
     inputBox:SetScript("OnEnterPressed", function() DoTranslate(true) end)
