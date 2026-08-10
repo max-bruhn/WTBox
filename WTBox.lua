@@ -23,7 +23,9 @@ local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
 local settingsFrame, pinCheck, logCheck, alphaSlider, alphaValueLabel
+local channelPopup
 local channelButtons = {}
+local lastSendText, lastSendAt = nil, 0
 local translating = false
 local verifying = false
 local manualChannel = false     -- user clicked a channel this open; smart-select stands down
@@ -145,13 +147,53 @@ local function CurrentChannel()
     return CHANNELS[i], i
 end
 
--- Find the numbered channel whose name contains "World" (Turtle-style servers)
+local function InBattleground()
+    for i = 1, 3 do
+        if GetBattlefieldStatus and GetBattlefieldStatus(i) == "active" then
+            return true
+        end
+    end
+    return false
+end
+
+-- Can this channel be used right now? Buttons stay in FIXED positions and
+-- only dim when unusable - a re-flowing row would shift buttons under the
+-- cursor mid-fight.
+local function ChannelUsable(key)
+    if key == "PARTY" then
+        return GetNumPartyMembers() > 0
+    elseif key == "RAID" then
+        return GetNumRaidMembers() > 0
+    elseif key == "BATTLEGROUND" then
+        return InBattleground()
+    elseif key == "GUILD" or key == "OFFICER" then
+        return IsInGuild() and true or false
+    end
+    return true
+end
+
+local UNUSABLE_REASON = {
+    PARTY = "Not in a party.", RAID = "Not in a raid.",
+    BATTLEGROUND = "Not in a battleground.",
+    GUILD = "Not in a guild.", OFFICER = "Not in a guild.",
+}
+
+-- Numbered channels renumber when one is left, so identity is stored by
+-- NAME (WTBoxDB.channelName) and resolved to a number when needed.
+local function FindChannelByName(wanted)
+    local list = { GetChannelList() }
+    for i = 1, table.getn(list), 2 do
+        if list[i + 1] == wanted then return list[i] end
+    end
+    return nil
+end
+
 local function FindWorldChannel()
     local list = { GetChannelList() }
     for i = 1, table.getn(list), 2 do
         local name = list[i + 1]
         if type(name) == "string" and string.find(name, "World") then
-            return list[i]
+            return list[i], name
         end
     end
     return nil
@@ -163,8 +205,10 @@ local function UpdateChannelButtons()
         local ch = CHANNELS[i]
         if i == active then
             b:SetText(ch.color .. ch.short .. "|r")
-        else
+        elseif ChannelUsable(ch.key) then
             b:SetText("|cff777777" .. ch.short .. "|r")
+        else
+            b:SetText("|cff3a3a3a" .. ch.short .. "|r")
         end
     end
     if current.key == "WHISPER" then
@@ -181,7 +225,12 @@ local function UpdateChannelButtons()
             targetBox:SetText("")
         end
         if targetBox:GetText() == "" then
-            local num = WTBoxDB.channelNum or FindWorldChannel()
+            local num = WTBoxDB.channelName and FindChannelByName(WTBoxDB.channelName)
+            if not num then
+                local id, name = FindWorldChannel()
+                num = id
+                if name then WTBoxDB.channelName = name end
+            end
             if num then targetBox:SetText(tostring(num)) end
         end
     else
@@ -190,18 +239,13 @@ local function UpdateChannelButtons()
 end
 
 local function SelectChannel(i, manual)
+    if manual and CHANNELS[i] and not ChannelUsable(CHANNELS[i].key) then
+        Status(UNUSABLE_REASON[CHANNELS[i].key] or "Unavailable.", 1, 0.4, 0.4)
+        return
+    end
     WTBoxDB.channel = i
     if manual then manualChannel = true end
     UpdateChannelButtons()
-end
-
-local function InBattleground()
-    for i = 1, 3 do
-        if GetBattlefieldStatus and GetBattlefieldStatus(i) == "active" then
-            return true
-        end
-    end
-    return false
 end
 
 local function SmartSelect()
@@ -214,6 +258,65 @@ local function SmartSelect()
     else
         SelectChannel(IDX.SAY)
     end
+end
+
+-- Right-click popup on the Ch button: joined channels by name, built fresh
+-- from GetChannelList() on each open (the list is empty-ish right after
+-- login, so it must never be cached at init).
+local function OpenChannelPopup(anchor)
+    if channelPopup and channelPopup:IsVisible() then
+        channelPopup:Hide()
+        return
+    end
+    if not channelPopup then
+        channelPopup = CreateFrame("Frame", "WTBoxChannelPopup", frame)
+        channelPopup:SetFrameStrata("DIALOG")
+        SkinPanel(channelPopup, 0.95)
+        channelPopup.rows = {}
+    end
+    local list = { GetChannelList() }
+    local count = 0
+    for i = 1, table.getn(list), 2 do
+        local id, name = list[i], list[i + 1]
+        if type(name) == "string" then
+            count = count + 1
+            local row = channelPopup.rows[count]
+            if not row then
+                row = CreateFrame("Button", nil, channelPopup)
+                row:SetWidth(150)
+                row:SetHeight(16)
+                row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                row.label:SetPoint("LEFT", row, "LEFT", 5, 0)
+                row:SetScript("OnEnter", function() this.label:SetTextColor(1, 1, 1) end)
+                row:SetScript("OnLeave", function() this.label:SetTextColor(0.8, 0.8, 0.8) end)
+                row:SetScript("OnClick", function()
+                    WTBoxDB.channelName = this.channelName
+                    targetBox:SetText(tostring(this.channelId))
+                    channelPopup:Hide()
+                    SelectChannel(IDX.CHANNEL, true)
+                end)
+                channelPopup.rows[count] = row
+            end
+            row:SetPoint("TOPLEFT", channelPopup, "TOPLEFT", 4, -4 - (count - 1) * 16)
+            row.channelId = id
+            row.channelName = name
+            row.label:SetText(id .. ". " .. name)
+            row.label:SetTextColor(0.8, 0.8, 0.8)
+            row:Show()
+        end
+    end
+    for j = count + 1, table.getn(channelPopup.rows) do
+        channelPopup.rows[j]:Hide()
+    end
+    if count == 0 then
+        Status("No channels joined.", 1, 0.4, 0.4)
+        return
+    end
+    channelPopup:SetWidth(158)
+    channelPopup:SetHeight(count * 16 + 8)
+    channelPopup:ClearAllPoints()
+    channelPopup:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
+    channelPopup:Show()
 end
 
 -- ============================================================================
@@ -239,14 +342,40 @@ local function DoSend(text)
             return
         end
     elseif ch.key == "CHANNEL" then
-        target = tonumber(targetBox:GetText())
+        local typed = tonumber(targetBox:GetText())
+        local resolved = WTBoxDB.channelName and FindChannelByName(WTBoxDB.channelName)
+        if typed and resolved and typed ~= resolved then
+            -- user typed a different number on purpose: adopt that channel
+            local _, newName = GetChannelName(typed)
+            if newName and newName ~= "" then WTBoxDB.channelName = newName end
+            target = typed
+        else
+            target = resolved or typed
+        end
         if not target then
-            Status("Enter a channel number.", 1, 0.4, 0.4)
-            targetBox:SetFocus()
+            if WTBoxDB.channelName then
+                Status("Not in channel '" .. WTBoxDB.channelName .. "'.", 1, 0.4, 0.4)
+            else
+                Status("Enter a channel number.", 1, 0.4, 0.4)
+                targetBox:SetFocus()
+            end
             return
         end
-        WTBoxDB.channelNum = target
+        targetBox:SetText(tostring(target))
+        if not WTBoxDB.channelName then
+            local _, nm = GetChannelName(target)
+            if nm and nm ~= "" then WTBoxDB.channelName = nm end
+        end
     end
+    -- double-send guard: inputs persist after send, so Enter-Enter (or a
+    -- lag double-tap) would post the same line twice
+    local now = GetTime()
+    if text == lastSendText and (now - lastSendAt) < 2 then
+        Status("Duplicate blocked (2s).", 1, 0.8, 0.4)
+        return
+    end
+    lastSendText = text
+    lastSendAt = now
     SendChatMessage(text, ch.key, nil, target)
     -- inputs are kept on purpose: re-send in English or to another channel
     Status("Sent to " .. ch.label .. ".", 0.4, 1, 0.4)
@@ -433,6 +562,17 @@ local function CreateUI()
         local idx = i
         local b = MakeButton("WTBoxChan" .. CHANNELS[i].key, widths[i], CHANNELS[i].short,
             function() SelectChannel(idx, true) end)
+        if CHANNELS[i].key == "CHANNEL" then
+            -- right-click lists joined channels by name
+            b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            b:SetScript("OnClick", function()
+                if arg1 == "RightButton" then
+                    OpenChannelPopup(this)
+                else
+                    SelectChannel(idx, true)
+                end
+            end)
+        end
         if prev then
             b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
         else
@@ -627,6 +767,8 @@ eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("CHAT_MSG_WHISPER")
 eventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
 eventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
+eventFrame:RegisterEvent("UPDATE_BATTLEFIELD_STATUS")
+eventFrame:RegisterEvent("PLAYER_GUILD_UPDATE")
 eventFrame:SetScript("OnEvent", function()
     if event == "CHAT_MSG_WHISPER" then
         lastWhisperFrom = arg2
@@ -644,15 +786,34 @@ eventFrame:SetScript("OnEvent", function()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         ApplyChatLogging()
-        if frame and frame:IsVisible() and not manualChannel then
+        -- new zone/instance = new context: re-arm smart preselect
+        manualChannel = false
+        if frame and frame:IsVisible() then
             SmartSelect()
         end
-    elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
-        if frame and frame:IsVisible() and not manualChannel then
-            SmartSelect()
+    elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE"
+        or event == "UPDATE_BATTLEFIELD_STATUS" or event == "PLAYER_GUILD_UPDATE" then
+        -- these fire in bursts (once per member on raid formation), so the
+        -- handler must stay an idempotent repaint - never layout changes
+        if frame and frame:IsVisible() then
+            if manualChannel then
+                UpdateChannelButtons()
+            else
+                SmartSelect()
+            end
         end
     end
 end)
+
+-- Keybinding entry points (Bindings.xml). A deliberate keypress is consent
+-- to type, so this is the one path that auto-focuses the input.
+BINDING_HEADER_WTBOX = "WTBox"
+BINDING_NAME_WTBOX_TOGGLE = "Open translate box"
+function WTBox_Hotkey()
+    if not frame then return end
+    frame:Show()
+    inputBox:SetFocus()
+end
 
 SLASH_WTBOX1 = "/wtb"
 SLASH_WTBOX2 = "/tbox"

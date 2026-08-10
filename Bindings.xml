@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="WTBOX_TOGGLE" header="WTBOX">
+        WTBox_Hotkey()
+    </Binding>
+</Bindings>
