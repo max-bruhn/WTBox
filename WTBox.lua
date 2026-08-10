@@ -289,7 +289,9 @@ local function OpenChannelPopup(anchor)
                 row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 row.label:SetPoint("LEFT", row, "LEFT", 5, 0)
                 row:SetScript("OnEnter", function() this.label:SetTextColor(1, 1, 1) end)
-                row:SetScript("OnLeave", function() this.label:SetTextColor(0.8, 0.8, 0.8) end)
+                row:SetScript("OnLeave", function()
+                    this.label:SetTextColor(this.baseR, this.baseG, this.baseB)
+                end)
                 row:SetScript("OnClick", function()
                     WTBoxDB.channelName = this.channelName
                     targetBox:SetText(tostring(this.channelId))
@@ -302,7 +304,13 @@ local function OpenChannelPopup(anchor)
             row.channelId = id
             row.channelName = name
             row.label:SetText(id .. ". " .. name)
-            row.label:SetTextColor(0.8, 0.8, 0.8)
+            -- highlight the currently selected channel in gold
+            if name == WTBoxDB.channelName then
+                row.baseR, row.baseG, row.baseB = 1, 0.82, 0
+            else
+                row.baseR, row.baseG, row.baseB = 0.8, 0.8, 0.8
+            end
+            row.label:SetTextColor(row.baseR, row.baseG, row.baseB)
             row:Show()
         end
     end
@@ -563,14 +571,9 @@ local function CreateUI()
         local b = MakeButton("WTBoxChan" .. CHANNELS[i].key, widths[i], CHANNELS[i].short,
             function() SelectChannel(idx, true) end)
         if CHANNELS[i].key == "CHANNEL" then
-            -- right-click lists joined channels by name
-            b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            -- clicking Ch opens a drop-up of joined channels to pick from
             b:SetScript("OnClick", function()
-                if arg1 == "RightButton" then
-                    OpenChannelPopup(this)
-                else
-                    SelectChannel(idx, true)
-                end
+                OpenChannelPopup(this)
             end)
         end
         if prev then
