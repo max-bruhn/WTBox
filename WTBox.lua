@@ -67,6 +67,8 @@ local LOCALES = {
                     BATTLEGROUND = "BG", GUILD = "Guild", OFFICER = "Officer",
                     WHISPER = "Whisper", CHANNEL = "Channel" },
         pin = "Pin open", chatlog = "Chat log", opacity = "Background opacity",
+        pin_tip = "Keep the box open permanently, even across logins. The x button only hides it until the next login.",
+        chatlog_tip = "Write all visible chat to Logs\\WoWChatLog.txt using the game's own chat logging. Useful for collecting real chat to grow the translation glossary. Off by default.",
         settings_tooltip = "WTBox settings",
         loaded = "loaded. /wtb to open, /wtb help for options.",
         merged_fmt = " Merged %d custom glossary entries.",
@@ -116,6 +118,8 @@ local LOCALES = {
                     BATTLEGROUND = "战场", GUILD = "公会", OFFICER = "官员",
                     WHISPER = "密语", CHANNEL = "频道" },
         pin = "常驻打开", chatlog = "聊天记录", opacity = "背景不透明度",
+        pin_tip = "让翻译框保持常驻显示（重新登录后依然打开）。x 按钮只会隐藏到下次登录。",
+        chatlog_tip = "使用游戏自带的聊天记录功能，将可见聊天写入 Logs\\WoWChatLog.txt。可用于收集真实聊天来扩充词典。默认关闭。",
         settings_tooltip = "WTBox 设置",
         loaded = "已加载。输入 /wtb 打开翻译框，/wtb help 查看命令。",
         merged_fmt = " 已合并 %d 条自定义词条。",
@@ -881,6 +885,13 @@ local function CreateUI()
     pinCheck:SetScript("OnClick", function()
         WTBoxDB.pinned = this:GetChecked() and true or false
     end)
+    pinCheck:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.pin, 1, 1, 1)
+        GameTooltip:AddLine(L.pin_tip, nil, nil, nil, 1)
+        GameTooltip:Show()
+    end)
+    pinCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     logCheck = CreateFrame("CheckButton", "WTBoxLogCheck", settingsFrame, "UICheckButtonTemplate")
     logCheck:SetWidth(20)
@@ -893,6 +904,13 @@ local function CreateUI()
             LoggingChat(WTBoxDB.chatlog and 1 or nil)
         end
     end)
+    logCheck:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.chatlog, 1, 1, 1)
+        GameTooltip:AddLine(L.chatlog_tip, nil, nil, nil, 1)
+        GameTooltip:Show()
+    end)
+    logCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
