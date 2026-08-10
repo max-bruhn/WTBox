@@ -143,7 +143,7 @@ local function CurrentChannel()
 end
 
 local function UpdateChannelButtons()
-    local _, active = CurrentChannel()
+    local current, active = CurrentChannel()
     for i, b in ipairs(channelButtons) do
         local ch = CHANNELS[i]
         if i == active then
@@ -152,8 +152,7 @@ local function UpdateChannelButtons()
             b:SetText("|cff777777" .. ch.short .. "|r")
         end
     end
-    local ch = CurrentChannel()
-    if ch.key == "WHISPER" then
+    if current.key == "WHISPER" then
         targetBox:Show()
         if targetBox:GetText() == "" and lastWhisperFrom then
             targetBox:SetText(lastWhisperFrom)
@@ -374,11 +373,13 @@ local function CreateUI()
         frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -15, 235)
     end
     frame:SetScript("OnShow", function()
+        WTBoxDB.open = true          -- remembered across relogs
         EnsureOnScreen()
         if not manualChannel then SmartSelect() end
         UpdateChannelButtons()
     end)
     frame:SetScript("OnHide", function()
+        WTBoxDB.open = false
         manualChannel = false
     end)
     frame:Hide()
@@ -495,7 +496,7 @@ local function CreateUI()
     alphaValueLabel = settingsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     alphaValueLabel:SetPoint("LEFT", alphaSlider, "RIGHT", 10, 0)
 
-    local cfg = MakeButton("WTBoxCfgButton", 30, "cfg", function()
+    local function ToggleSettingsPanel()
         if settingsFrame:IsVisible() then
             settingsFrame:Hide()
             return
@@ -511,9 +512,24 @@ local function CreateUI()
             settingsFrame:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 2)
         end
         settingsFrame:Show()
+    end
+
+    local cfg = CreateFrame("Button", "WTBoxCfgButton", frame)
+    cfg:SetWidth(14)
+    cfg:SetHeight(14)
+    cfg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -25, -6)
+    local gear = cfg:CreateTexture(nil, "ARTWORK")
+    gear:SetAllPoints(cfg)
+    gear:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+    gear:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cfg:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    cfg:SetScript("OnClick", ToggleSettingsPanel)
+    cfg:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(this, "ANCHOR_LEFT")
+        GameTooltip:SetText("WTBox settings")
+        GameTooltip:Show()
     end)
-    cfg:SetHeight(16)
-    cfg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -23, -5)
+    cfg:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Keyboard scoping: only a direct click into a text field captures the
     -- keyboard. Clicking the box background or the game world releases it.
@@ -562,12 +578,15 @@ eventFrame:SetScript("OnEvent", function()
     if event == "CHAT_MSG_WHISPER" then
         lastWhisperFrom = arg2
     elseif event == "VARIABLES_LOADED" then
+        -- read before CreateUI: the initial Hide() there fires OnHide,
+        -- which would overwrite the remembered open state
+        local wasOpen = WTBoxDB.open
         CreateUI()
         local n = 0
         if WTBox_MergeGlossaries then n = WTBox_MergeGlossaries() end
         DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r loaded. /wtb to open, /wtb help for options." ..
             (n > 0 and (" Merged " .. n .. " custom glossary entries.") or ""))
-        if WTBoxDB.pinned then
+        if WTBoxDB.pinned or wasOpen then
             frame:Show()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
