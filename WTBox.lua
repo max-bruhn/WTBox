@@ -19,6 +19,7 @@ local IDX = { SAY = 1, YELL = 2, PARTY = 3, RAID = 4, BATTLEGROUND = 5, GUILD = 
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
+local settingsFrame, pinCheck, logCheck, alphaSlider, alphaValueLabel
 local channelButtons = {}
 local translating = false
 local verifying = false
@@ -89,6 +90,16 @@ local function Status(msg, r, g, b)
         statusText:SetText(msg or "")
         statusText:SetTextColor(r or 0.8, g or 0.8, b or 0.8)
     end
+end
+
+-- Reflect current saved settings in the settings panel widgets
+local function SyncSettingsUI()
+    if not settingsFrame then return end
+    pinCheck:SetChecked(WTBoxDB.pinned and 1 or nil)
+    logCheck:SetChecked(WTBoxDB.chatlog and 1 or nil)
+    local pct = math.floor(GetAlpha() * 100 + 0.5)
+    alphaSlider:SetValue(pct)
+    alphaValueLabel:SetText(pct .. "%")
 end
 
 -- ============================================================================
@@ -423,9 +434,68 @@ local function CreateUI()
     verifyButton:SetPoint("LEFT", sendEN, "RIGHT", 3, 0)
 
     statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    statusText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -26, -8)
+    statusText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -58, -8)
     statusText:SetJustifyH("RIGHT")
-    statusText:SetWidth(170)
+    statusText:SetWidth(140)
+
+    -- settings panel (expands below the box via the cfg button)
+    settingsFrame = CreateFrame("Frame", "WTBoxSettings", frame)
+    settingsFrame:SetWidth(300)
+    settingsFrame:SetHeight(74)
+    SkinPanel(settingsFrame, 0.85)
+    settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
+    settingsFrame:Hide()
+
+    pinCheck = CreateFrame("CheckButton", "WTBoxPinCheck", settingsFrame, "UICheckButtonTemplate")
+    pinCheck:SetWidth(20)
+    pinCheck:SetHeight(20)
+    pinCheck:SetPoint("TOPLEFT", settingsFrame, "TOPLEFT", 8, -6)
+    getglobal("WTBoxPinCheckText"):SetText("Pin open")
+    pinCheck:SetScript("OnClick", function()
+        WTBoxDB.pinned = this:GetChecked() and true or false
+    end)
+
+    logCheck = CreateFrame("CheckButton", "WTBoxLogCheck", settingsFrame, "UICheckButtonTemplate")
+    logCheck:SetWidth(20)
+    logCheck:SetHeight(20)
+    logCheck:SetPoint("LEFT", pinCheck, "RIGHT", 78, 0)
+    getglobal("WTBoxLogCheckText"):SetText("Chat log")
+    logCheck:SetScript("OnClick", function()
+        WTBoxDB.chatlog = this:GetChecked() and true or false
+        if LoggingChat then
+            LoggingChat(WTBoxDB.chatlog and 1 or nil)
+        end
+    end)
+
+    alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
+    alphaSlider:SetWidth(200)
+    alphaSlider:SetHeight(16)
+    alphaSlider:SetPoint("BOTTOMLEFT", settingsFrame, "BOTTOMLEFT", 14, 10)
+    alphaSlider:SetMinMaxValues(0, 100)
+    alphaSlider:SetValueStep(5)
+    getglobal("WTBoxAlphaSliderLow"):SetText("")
+    getglobal("WTBoxAlphaSliderHigh"):SetText("")
+    getglobal("WTBoxAlphaSliderText"):SetText("Background opacity")
+    alphaSlider:SetScript("OnValueChanged", function()
+        local v = math.floor(this:GetValue() + 0.5)
+        WTBoxDB.alpha = v / 100
+        ApplyAlpha()
+        if alphaValueLabel then alphaValueLabel:SetText(v .. "%") end
+    end)
+
+    alphaValueLabel = settingsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    alphaValueLabel:SetPoint("LEFT", alphaSlider, "RIGHT", 10, 0)
+
+    local cfg = MakeButton("WTBoxCfgButton", 30, "cfg", function()
+        if settingsFrame:IsVisible() then
+            settingsFrame:Hide()
+        else
+            SyncSettingsUI()
+            settingsFrame:Show()
+        end
+    end)
+    cfg:SetHeight(16)
+    cfg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -23, -5)
 
     ApplyAlpha()
     UpdateChannelButtons()
@@ -494,13 +564,16 @@ SlashCmdList["WTBOX"] = function(msg)
     if msg == "log on" then
         WTBoxDB.chatlog = true
         ApplyChatLogging()
+        SyncSettingsUI()
         DEFAULT_CHAT_FRAME:AddMessage("WTBox: chat logging ON (Logs\\WoWChatLog.txt)")
     elseif msg == "log off" then
         WTBoxDB.chatlog = false
         if LoggingChat then LoggingChat(nil) end
+        SyncSettingsUI()
         DEFAULT_CHAT_FRAME:AddMessage("WTBox: chat logging OFF")
     elseif msg == "pin" then
         WTBoxDB.pinned = not WTBoxDB.pinned
+        SyncSettingsUI()
         if WTBoxDB.pinned then
             if frame then frame:Show() end
             DEFAULT_CHAT_FRAME:AddMessage("WTBox: pinned - stays open (also across logins). /wtb pin to unpin.")
@@ -516,7 +589,7 @@ SlashCmdList["WTBOX"] = function(msg)
             frame:Show()
         end
     elseif msg == "help" then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r commands:")
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r commands (or click |cffffffffcfg|r in the box):")
         DEFAULT_CHAT_FRAME:AddMessage("/wtb            - toggle the box")
         DEFAULT_CHAT_FRAME:AddMessage("/wtb <text>     - open and translate <text>")
         DEFAULT_CHAT_FRAME:AddMessage("/wtb pin        - keep the box always open")
@@ -531,6 +604,7 @@ SlashCmdList["WTBOX"] = function(msg)
                 if a > 100 then a = 100 end
                 WTBoxDB.alpha = a / 100
                 ApplyAlpha()
+                SyncSettingsUI()
                 DEFAULT_CHAT_FRAME:AddMessage("WTBox: background opacity " .. a .. "%")
             end
             handled = true
