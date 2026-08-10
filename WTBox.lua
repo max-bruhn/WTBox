@@ -69,6 +69,10 @@ local LOCALES = {
         pin = "Pin open", opacity = "Background opacity",
         immersive = "Immersive fade",
         immersive_tip = "Fade the box out gently after 10 seconds of no hover, typing, or activity. Hover it (or press your keybind) and it snaps back instantly.",
+        style_fmt = "Style: %s",
+        styleNames = { auto = "Auto", modern = "Modern", classic = "Classic" },
+        style_tip = "Auto matches pfUI when it is loaded, otherwise uses the modern flat look. Classic is the standard Blizzard style. Takes effect after a UI reload or relog.",
+        style_changed = "style: %s (applies after reload/relog)",
         pin_tip = "Keep the box open permanently, even across logins. The x button only hides it until the next login.",
         settings_tooltip = "WTBox settings",
         loaded = "loaded. /wtb to open, /wtb help for options.",
@@ -80,6 +84,7 @@ local LOCALES = {
             "/wtb pin        - keep the box always open",
             "/wtb alpha <0-100> - background opacity",
             "/wtb lang en|zh|auto - UI language",
+            "/wtb style auto|modern|classic - look (after reload)",
             "/wtb reset      - reset position",
         },
     },
@@ -120,6 +125,10 @@ local LOCALES = {
         pin = "常驻打开", opacity = "背景不透明度",
         immersive = "沉浸淡出",
         immersive_tip = "闲置 10 秒（无悬停、无输入）后翻译框缓慢淡出；将鼠标移上去或按快捷键立即恢复。",
+        style_fmt = "风格：%s",
+        styleNames = { auto = "自动", modern = "现代", classic = "经典" },
+        style_tip = "自动：加载了 pfUI 时匹配 pfUI，否则使用现代扁平风格；经典为暴雪默认样式。重载界面或重新登录后生效。",
+        style_changed = "风格：%s（重载界面后生效）",
         pin_tip = "让翻译框保持常驻显示（重新登录后依然打开）。x 按钮只会隐藏到下次登录。",
         settings_tooltip = "WTBox 设置",
         loaded = "已加载。输入 /wtb 打开翻译框，/wtb help 查看命令。",
@@ -131,6 +140,7 @@ local LOCALES = {
             "/wtb pin        - 常驻显示翻译框",
             "/wtb alpha <0-100> - 背景不透明度",
             "/wtb lang en|zh|auto - 界面语言",
+            "/wtb style auto|modern|classic - 界面风格（重载后生效）",
             "/wtb reset      - 重置位置",
         },
     },
@@ -156,7 +166,7 @@ end
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
-local settingsFrame, pinCheck, immersiveCheck, alphaSlider, alphaValueLabel
+local settingsFrame, pinCheck, immersiveCheck, styleButton, alphaSlider, alphaValueLabel
 local channelPopup
 local channelButtons = {}
 local lastSendText, lastSendAt = nil, 0
@@ -200,34 +210,84 @@ local function HasPfui()
     return pfUI and pfUI.api and pfUI.api.CreateBackdrop
 end
 
+-- pixel-perfect 1px border size; math adapted from pfUI (MIT, by Shagu)
+local pixelSize
+local function GetPixel()
+    if pixelSize then return pixelSize end
+    local scale = tonumber(GetCVar("uiScale")) or 1
+    local _, _, _, h = string.find(GetCVar("gxResolution") or "", "(.+)x(.+)")
+    h = tonumber(h)
+    pixelSize = h and (768 / h / scale) or 1
+    if pixelSize > 1 then pixelSize = 1 end
+    if pixelSize < 0.5 then pixelSize = pixelSize * 2 end   -- HiDPI
+    return pixelSize
+end
+
+-- Style is resolved ONCE at load ("pfui" | "modern" | "classic"): applying
+-- it live would mean rebuilding every backdrop with leftover-texture edge
+-- cases, while load-time styling is static draws - zero FPS cost forever.
+local STYLE = "modern"
+local function ResolveStyle()
+    local s = WTBoxDB.style
+    if s == "classic" or s == "modern" then
+        STYLE = s
+    else
+        STYLE = HasPfui() and "pfui" or "modern"
+    end
+end
+
 local function SkinPanel(f, alpha)
-    if HasPfui() then
+    if STYLE == "pfui" then
         local ok = pcall(pfUI.api.CreateBackdrop, f, nil, nil, alpha or 0.85)
         if ok then return end
     end
+    if STYLE == "classic" then
+        f:SetBackdrop({
+            bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        f:SetBackdropColor(0.06, 0.06, 0.06, alpha or 0.85)
+        f:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+        return
+    end
+    -- modern: flat fill with a pixel-perfect 1px border
+    local px = GetPixel()
     f:SetBackdrop({
-        bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        bgFile = "Interface\\BUTTONS\\WHITE8X8", tile = false, tileSize = 0,
+        edgeFile = "Interface\\BUTTONS\\WHITE8X8", edgeSize = px,
+        insets = { left = -px, right = -px, top = -px, bottom = -px },
     })
     f:SetBackdropColor(0.06, 0.06, 0.06, alpha or 0.85)
-    f:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+    f:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
 end
 
 local function SkinButtonFrame(b)
-    if HasPfui() and pfUI.api.SkinButton then
+    if STYLE == "pfui" and pfUI.api.SkinButton then
         local ok = pcall(pfUI.api.SkinButton, b)
         if ok then return end
     end
-    -- fallback look: use our compact 8pt font objects (WTBoxFonts.xml) for
-    -- all three states, so hover/disable can't snap the size back up
+    -- compact 8pt font objects (WTBoxFonts.xml) for all three states, so
+    -- hover/disable can't snap the size back up
     local fN = getglobal("WTBoxButtonFont")
     local fH = getglobal("WTBoxButtonFontHighlight")
     local fD = getglobal("WTBoxButtonFontDisable")
     if fN then b:SetTextFontObject(fN) end
     if fH then b:SetHighlightFontObject(fH) end
     if fD then b:SetDisabledFontObject(fD) end
+    if STYLE ~= "classic" then
+        -- modern (also the fallback when pfUI's skin call fails): strip the
+        -- Blizzard art, flat panel, subtle hover overlay
+        b:SetNormalTexture("")
+        b:SetPushedTexture("")
+        b:SetDisabledTexture("")
+        SkinPanel(b, 0.9)
+        b:SetBackdropColor(0.14, 0.14, 0.14, 0.9)
+        b:SetHighlightTexture("Interface\\BUTTONS\\WHITE8X8")
+        local hl = b:GetHighlightTexture()
+        if hl then hl:SetAlpha(0.1) end
+    end
 end
 
 -- Background opacity: text is untouched, only the backdrop fades.
@@ -340,9 +400,21 @@ local function SyncSettingsUI()
     if not settingsFrame then return end
     pinCheck:SetChecked(WTBoxDB.pinned and 1 or nil)
     immersiveCheck:SetChecked(WTBoxDB.immersive and 1 or nil)
+    if styleButton then
+        styleButton:SetText(string.format(L.style_fmt, L.styleNames[WTBoxDB.style or "auto"]))
+    end
     local pct = math.floor(GetAlpha() * 100 + 0.5)
     alphaSlider:SetValue(pct)
     alphaValueLabel:SetText(pct .. "%")
+end
+
+local function CycleStyle()
+    local nextMap = { auto = "modern", modern = "classic", classic = "auto" }
+    local nxt = nextMap[WTBoxDB.style or "auto"]
+    WTBoxDB.style = (nxt ~= "auto") and nxt or nil
+    SyncSettingsUI()
+    DEFAULT_CHAT_FRAME:AddMessage("WTBox: " ..
+        string.format(L.style_changed, L.styleNames[WTBoxDB.style or "auto"]))
 end
 
 -- ============================================================================
@@ -1033,6 +1105,16 @@ local function CreateSettingsUI()
     end)
     immersiveCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+    styleButton = MakeButton("WTBoxStyleButton", 110, "", CycleStyle)
+    styleButton:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -12, -30)
+    styleButton:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(this:GetText(), 1, 1, 1)
+        GameTooltip:AddLine(L.style_tip, nil, nil, nil, 1)
+        GameTooltip:Show()
+    end)
+    styleButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
     alphaSlider:SetHeight(16)
@@ -1161,6 +1243,7 @@ eventFrame:SetScript("OnEvent", function()
     elseif event == "VARIABLES_LOADED" then
         local wasOpen = WTBoxDB.open
         ResolveLocale()
+        ResolveStyle()
         -- pcall so a build error reports its REAL origin instead of leaving a
         -- half-built UI that throws confusing follow-up errors on every event
         local ok, err = pcall(CreateUI)
@@ -1237,6 +1320,12 @@ SlashCmdList["WTBOX"] = function(msg)
         for i = 1, table.getn(L.help) do
             DEFAULT_CHAT_FRAME:AddMessage(L.help[i])
         end
+    elseif msg == "style auto" or msg == "style modern" or msg == "style classic" then
+        local s = string.sub(msg, 7)
+        WTBoxDB.style = (s ~= "auto") and s or nil
+        SyncSettingsUI()
+        DEFAULT_CHAT_FRAME:AddMessage("WTBox: " ..
+            string.format(L.style_changed, L.styleNames[WTBoxDB.style or "auto"]))
     elseif msg == "lang en" or msg == "lang zh" or msg == "lang auto" then
         local lang = string.sub(msg, 6)
         if lang == "auto" then
