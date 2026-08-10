@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # WTBox
 
 **Chat with Chinese players without the language barrier** (or with English players, if you're Chinese — 支持中文界面).
