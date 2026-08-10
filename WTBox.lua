@@ -67,6 +67,8 @@ local LOCALES = {
                     BATTLEGROUND = "BG", GUILD = "Guild", OFFICER = "Officer",
                     WHISPER = "Whisper", CHANNEL = "Channel" },
         pin = "Pin open", opacity = "Background opacity",
+        immersive = "Immersive fade",
+        immersive_tip = "Fade the box out gently after 10 seconds of no hover, typing, or activity. Hover it (or press your keybind) and it snaps back instantly.",
         pin_tip = "Keep the box open permanently, even across logins. The x button only hides it until the next login.",
         settings_tooltip = "WTBox settings",
         loaded = "loaded. /wtb to open, /wtb help for options.",
@@ -116,6 +118,8 @@ local LOCALES = {
                     BATTLEGROUND = "战场", GUILD = "公会", OFFICER = "官员",
                     WHISPER = "密语", CHANNEL = "频道" },
         pin = "常驻打开", opacity = "背景不透明度",
+        immersive = "沉浸淡出",
+        immersive_tip = "闲置 10 秒（无悬停、无输入）后翻译框缓慢淡出；将鼠标移上去或按快捷键立即恢复。",
         pin_tip = "让翻译框保持常驻显示（重新登录后依然打开）。x 按钮只会隐藏到下次登录。",
         settings_tooltip = "WTBox 设置",
         loaded = "已加载。输入 /wtb 打开翻译框，/wtb help 查看命令。",
@@ -152,7 +156,7 @@ end
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
-local settingsFrame, pinCheck, alphaSlider, alphaValueLabel
+local settingsFrame, pinCheck, immersiveCheck, alphaSlider, alphaValueLabel
 local channelPopup
 local channelButtons = {}
 local lastSendText, lastSendAt = nil, 0
@@ -160,6 +164,76 @@ local translating = false
 local verifying = false
 local manualChannel = false     -- user clicked a channel this open; smart-select stands down
 local lastWhisperFrom = nil
+
+-- ============================================================================
+-- Immersive fade: when enabled, the box eases out after IDLE_SECONDS with no
+-- hover/focus/activity, and eases back in on hover or keybind. The ticker
+-- OnUpdate runs ONLY while the mode is on and the box is shown.
+-- ============================================================================
+
+local IDLE_SECONDS = 10
+local FADE_OUT_TIME = 5
+local FADE_IN_TIME = 0.2
+local fade = { last = 0, target = 1, from = 1, start = 0, dur = 0, focused = false }
+local fadeTicker
+
+local function TouchActivity()
+    fade.last = GetTime()
+end
+
+-- geometric hover test: works even at alpha 0 (OnEnter/OnLeave would also
+-- misfire when the cursor moves onto child buttons)
+local function IsOver(f)
+    if not f or not f:IsVisible() or not f:GetLeft() then return false end
+    local x, y = GetCursorPosition()
+    local s = f:GetEffectiveScale()
+    x = x / s
+    y = y / s
+    return x >= f:GetLeft() and x <= f:GetRight() and y >= f:GetBottom() and y <= f:GetTop()
+end
+
+local function EnsureFadeTicker()
+    if fadeTicker then return end
+    fadeTicker = CreateFrame("Frame")
+    fadeTicker:Hide()
+    fadeTicker:SetScript("OnUpdate", function()
+        local now = GetTime()
+        if fade.focused or IsOver(frame) or IsOver(settingsFrame) or IsOver(channelPopup) then
+            fade.last = now
+        end
+        local desired = ((now - fade.last) < IDLE_SECONDS) and 1 or 0
+        if desired ~= fade.target then
+            fade.target = desired
+            fade.from = frame:GetAlpha()
+            fade.start = now
+            fade.dur = (desired == 1) and FADE_IN_TIME or FADE_OUT_TIME
+        end
+        if frame:GetAlpha() ~= fade.target then
+            local p = (now - fade.start) / fade.dur
+            if p >= 1 then
+                frame:SetAlpha(fade.target)
+            else
+                -- smoothstep: ease in, ease out
+                local e = p * p * (3 - 2 * p)
+                frame:SetAlpha(fade.from + (fade.target - fade.from) * e)
+            end
+        end
+    end)
+end
+
+local function ApplyImmersive()
+    if WTBoxDB.immersive and frame and frame:IsVisible() then
+        EnsureFadeTicker()
+        TouchActivity()
+        fade.target = 1
+        frame:SetAlpha(1)
+        fadeTicker:Show()
+    else
+        if fadeTicker then fadeTicker:Hide() end
+        if frame then frame:SetAlpha(1) end
+        fade.target = 1
+    end
+end
 
 -- ============================================================================
 -- pfUI-aware styling helpers (fall back to plain style without pfUI)
@@ -226,6 +300,7 @@ local function Status(msg, r, g, b)
         statusText:SetText(msg or "")
         statusText:SetTextColor(r or 0.8, g or 0.8, b or 0.8)
     end
+    TouchActivity()   -- any feedback counts as activity for the immersive fade
 end
 
 -- Release keyboard back to the game. Safe to call with nothing focused.
@@ -239,6 +314,7 @@ end
 local function SyncSettingsUI()
     if not settingsFrame then return end
     pinCheck:SetChecked(WTBoxDB.pinned and 1 or nil)
+    immersiveCheck:SetChecked(WTBoxDB.immersive and 1 or nil)
     local pct = math.floor(GetAlpha() * 100 + 0.5)
     alphaSlider:SetValue(pct)
     alphaValueLabel:SetText(pct .. "%")
@@ -708,6 +784,14 @@ local function MakeEditBox(name, width)
     SkinPanel(eb, 0.6)
     eb:SetTextInsets(5, 5, 0, 0)
     eb:SetScript("OnEscapePressed", function() this:ClearFocus() end)
+    eb:SetScript("OnEditFocusGained", function()
+        fade.focused = true
+        TouchActivity()
+    end)
+    eb:SetScript("OnEditFocusLost", function()
+        fade.focused = false
+        TouchActivity()
+    end)
     -- double-click selects all; OnDoubleClick is Button-only in 1.12, so
     -- detect it manually from two OnMouseDown events in quick succession
     eb.lastClick = 0
@@ -730,6 +814,7 @@ local function MakeButton(name, width, text, onClick)
     -- (combat!); handlers that deliberately focus a field run after and win
     b:SetScript("OnClick", function()
         ClearBoxFocus()
+        TouchActivity()
         onClick()
     end)
     SkinButtonFrame(b)
@@ -815,7 +900,9 @@ local function CreateMainUI()
     inputBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -46)
     inputBox:SetTextInsets(5, 16, 0, 0)
     inputBox:SetScript("OnEscapePressed", function() frame:Hide() end)
-    inputBox:SetScript("OnEnterPressed", DoTranslate)
+    -- Enter = translate AND post in one go: combat callouts are the default
+    -- use case. The Translate button is the review-first path.
+    inputBox:SetScript("OnEnterPressed", function() DoTranslate(true) end)
 
     -- subtle clear button inside the right end of the input
     local clearBtn = CreateFrame("Button", "WTBoxClearButton", frame)
@@ -882,7 +969,7 @@ local function CreateSettingsUI()
     -- when the box sits too close to the bottom of the screen)
     settingsFrame = CreateFrame("Frame", "WTBoxSettings", frame)
     settingsFrame:SetWidth(340)
-    settingsFrame:SetHeight(74)
+    settingsFrame:SetHeight(96)
     settingsFrame:SetFrameLevel(frame:GetFrameLevel() + 5)
     SkinPanel(settingsFrame, 0.85)
     settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
@@ -903,6 +990,23 @@ local function CreateSettingsUI()
         GameTooltip:Show()
     end)
     pinCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    immersiveCheck = CreateFrame("CheckButton", "WTBoxImmersiveCheck", settingsFrame, "UICheckButtonTemplate")
+    immersiveCheck:SetWidth(20)
+    immersiveCheck:SetHeight(20)
+    immersiveCheck:SetPoint("TOPLEFT", pinCheck, "BOTTOMLEFT", 0, -2)
+    getglobal("WTBoxImmersiveCheckText"):SetText(L.immersive)
+    immersiveCheck:SetScript("OnClick", function()
+        WTBoxDB.immersive = this:GetChecked() and true or false
+        ApplyImmersive()
+    end)
+    immersiveCheck:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.immersive, 1, 1, 1)
+        GameTooltip:AddLine(L.immersive_tip, nil, nil, nil, 1)
+        GameTooltip:Show()
+    end)
+    immersiveCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
@@ -940,7 +1044,7 @@ local function CreateSettingsUI()
         settingsFrame:ClearAllPoints()
         local fs = frame:GetEffectiveScale()
         local bottom = (frame:GetBottom() or 0) * fs
-        if bottom >= 80 * fs then
+        if bottom >= 104 * fs then
             settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
         else
             settingsFrame:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 2)
@@ -977,10 +1081,12 @@ local function WireFrameScripts()
         EnsureOnScreen()
         if not manualChannel then SmartSelect() end
         UpdateChannelButtons()
+        ApplyImmersive()
     end)
     frame:SetScript("OnHide", function()
         WTBoxDB.open = false
         manualChannel = false
+        ApplyImmersive()   -- stops the fade ticker while hidden
     end)
 
     ApplyAlpha()
@@ -1071,7 +1177,7 @@ end)
 -- Keybinding entry points (Bindings.xml). A deliberate keypress is consent
 -- to type, so this is the one path that auto-focuses the input.
 BINDING_HEADER_WTBOX = "WTBox"
-BINDING_NAME_WTBOX_TOGGLE = "Open translate box"
+BINDING_NAME_WTBOX_TOGGLE = "Open box + focus input"
 function WTBox_Hotkey()
     if not frame then return end
     frame:Show()
