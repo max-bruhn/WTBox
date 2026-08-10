@@ -63,7 +63,7 @@ WTBox_OutGlossary["lumber mill"] = "伐木场"   -- English -> Chinese (outgoing
 WTBox_InGlossary["伐木场"] = "lumber mill"    -- Chinese -> English (incoming)
 ```
 
-Keep outgoing entries to unambiguous WoW terms — everyday words would get force-replaced mid-sentence. A practical way to grow the glossary: leave chat logging on, then periodically mine `Logs\WoWChatLog.txt` for recurring slang that machine translation garbled.
+Keep outgoing entries to unambiguous WoW terms — everyday words would get force-replaced mid-sentence. A practical way to grow the glossary: enable chat logging (`/wtb log on` or the settings checkbox — off by default; it uses the game's own `LoggingChat` API to write visible chat to `Logs\WoWChatLog.txt`), then periodically mine that file for recurring slang that machine translation garbled.
 
 ## How it works
 

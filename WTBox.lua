@@ -844,9 +844,11 @@ local function ToggleBox(prefill)
     end
 end
 
--- Chat logging for later glossary mining (writes Logs\WoWChatLog.txt)
+-- Optional chat logging for glossary mining (client writes all visible chat
+-- to Logs\WoWChatLog.txt via the stock LoggingChat API). Default OFF: users
+-- should opt in to their chat being written to disk.
 local function ApplyChatLogging()
-    if WTBoxDB.chatlog == nil then WTBoxDB.chatlog = true end
+    if WTBoxDB.chatlog == nil then WTBoxDB.chatlog = false end
     if LoggingChat then
         LoggingChat(WTBoxDB.chatlog and 1 or nil)
     end
