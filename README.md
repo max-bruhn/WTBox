@@ -2,7 +2,7 @@
 
 **Chat with Chinese players without the language barrier** (or with English players, if you're Chinese — 支持中文界面).
 
-WTBox lets you translate individual messages and post them into the channel of your liking — party, raid, battleground, guild, whisper or World. You can also verify a translation by translating it back, so you can better assess what you're actually about to say. Your normal chat stays completely untouched: the addon only translates when you ask it to.
+WTBox lets you translate individual messages and post them into the channel of your liking. You can also verify a translation by translating it back, so you can better assess what you're actually about to say. Your normal chat stays completely untouched: the addon only translates when you ask it to.
 
 You get a small chatbox-like window you can **move, pin and hide**. Show it with **`/wtb`**.
 
@@ -10,9 +10,9 @@ You get a small chatbox-like window you can **move, pin and hide**. Show it with
 
 1. Type your message and click **Translate** (or press Enter).
 2. Check the result — edit it if you want, or click **Verify** to see it translated back.
-3. Click **Send** — done. Or skip step 1–2 entirely: **Send ZH** with untranslated text translates and posts in one click.
+3. Click **Send** — done. Or skip step 2 and send directly for faster chatting.
 
-Pick the channel with the buttons on top (S = say, P = party, BG = battleground, …). The **Ch** button lists your joined channels like World, and **W** remembers the last people you whispered. The box even preselects the right channel — battleground when you're in a BG, party when you're grouped.
+Pick the channel with the buttons on top (S = say, P = party, BG = battleground, …). The **Ch** button lists your joined channels like World, and **W** remembers the last people you whispered.
 
 ## Requirements
 
@@ -49,4 +49,4 @@ There's also a keybind (Key Bindings → WTBox) that opens the box ready to type
 
 ## Credits
 
-Built on [WoWTranslate](https://github.com/paokkerkir/wow-translate) by belthazor. Optional styling via [pfUI](https://github.com/shagu/pfUI). MIT licensed.
+Built on [WoWTranslate](https://github.com/paokkerkir/wow-translate) by belthazor. If you use [pfUI](https://github.com/shagu/pfUI), WTBox automatically matches its look — pfUI is not required. MIT licensed.
