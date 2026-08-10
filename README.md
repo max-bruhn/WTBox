@@ -8,6 +8,8 @@ WTBox lets you translate individual messages and post them into the channel of y
 
 You get a small chatbox-like window you can **move, pin and hide**. Show it with **`/wtb`**.
 
+![WTBox in action](wtbox-screenshot1.png)
+
 ## How it works
 
 1. Type your message and click **Translate** (or press Enter).
