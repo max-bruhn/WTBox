@@ -266,10 +266,11 @@ local function SkinPanel(f, alpha)
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
         f:SetBackdropColor(0.06, 0.06, 0.06, alpha or 0.85)
-        -- untinted: the natural Blizzard rope border is what makes Classic
-        -- readable as classic (tinted dark it was indistinguishable from
-        -- Modern's thin border)
-        f:SetBackdropBorderColor(1, 1, 1, 1)
+        -- dark-tinted border: this is the original pre-theme look the users
+        -- know; untinted it rendered as ugly white outlines on the small
+        -- edit boxes. Classic's identity comes from the Blizzard-shaped
+        -- buttons, not the panel border.
+        f:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
         return
     end
     -- modern: flat fill with a pixel-perfect 1px border
