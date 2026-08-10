@@ -261,71 +261,118 @@ local function SmartSelect()
     end
 end
 
--- Right-click popup on the Ch button: joined channels by name, built fresh
--- from GetChannelList() on each open (the list is empty-ish right after
--- login, so it must never be cached at init).
-local function OpenChannelPopup(anchor)
-    if channelPopup and channelPopup:IsVisible() then
+-- Generic drop-up list shared by the Ch and W buttons.
+-- items: array of { text = string, gold = boolean, func = function(item) }
+local function OpenListPopup(anchor, items)
+    if channelPopup and channelPopup:IsVisible() and channelPopup.anchor == anchor then
         channelPopup:Hide()
         return
     end
     if not channelPopup then
-        channelPopup = CreateFrame("Frame", "WTBoxChannelPopup", frame)
+        channelPopup = CreateFrame("Frame", "WTBoxListPopup", frame)
         channelPopup:SetFrameStrata("DIALOG")
         SkinPanel(channelPopup, 0.95)
         channelPopup.rows = {}
     end
-    local list = { GetChannelList() }
-    local count = 0
-    for i = 1, table.getn(list), 2 do
-        local id, name = list[i], list[i + 1]
-        if type(name) == "string" then
-            count = count + 1
-            local row = channelPopup.rows[count]
-            if not row then
-                row = CreateFrame("Button", nil, channelPopup)
-                row:SetWidth(150)
-                row:SetHeight(16)
-                row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-                row.label:SetPoint("LEFT", row, "LEFT", 5, 0)
-                row:SetScript("OnEnter", function() this.label:SetTextColor(1, 1, 1) end)
-                row:SetScript("OnLeave", function()
-                    this.label:SetTextColor(this.baseR, this.baseG, this.baseB)
-                end)
-                row:SetScript("OnClick", function()
-                    WTBoxDB.channelName = this.channelName
-                    targetBox:SetText(tostring(this.channelId))
-                    channelPopup:Hide()
-                    SelectChannel(IDX.CHANNEL, true)
-                end)
-                channelPopup.rows[count] = row
-            end
-            row:SetPoint("TOPLEFT", channelPopup, "TOPLEFT", 4, -4 - (count - 1) * 16)
-            row.channelId = id
-            row.channelName = name
-            row.label:SetText(id .. ". " .. name)
-            -- highlight the currently selected channel in gold
-            if name == WTBoxDB.channelName then
-                row.baseR, row.baseG, row.baseB = 1, 0.82, 0
-            else
-                row.baseR, row.baseG, row.baseB = 0.8, 0.8, 0.8
-            end
-            row.label:SetTextColor(row.baseR, row.baseG, row.baseB)
-            row:Show()
+    channelPopup.anchor = anchor
+    local count = table.getn(items)
+    for idx = 1, count do
+        local row = channelPopup.rows[idx]
+        if not row then
+            row = CreateFrame("Button", nil, channelPopup)
+            row:SetWidth(150)
+            row:SetHeight(16)
+            row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            row.label:SetPoint("LEFT", row, "LEFT", 5, 0)
+            row:SetScript("OnEnter", function() this.label:SetTextColor(1, 1, 1) end)
+            row:SetScript("OnLeave", function()
+                this.label:SetTextColor(this.baseR, this.baseG, this.baseB)
+            end)
+            row:SetScript("OnClick", function()
+                channelPopup:Hide()
+                if this.item and this.item.func then this.item.func(this.item) end
+            end)
+            channelPopup.rows[idx] = row
         end
+        row:SetPoint("TOPLEFT", channelPopup, "TOPLEFT", 4, -4 - (idx - 1) * 16)
+        row.item = items[idx]
+        row.label:SetText(items[idx].text)
+        if items[idx].gold then
+            row.baseR, row.baseG, row.baseB = 1, 0.82, 0
+        else
+            row.baseR, row.baseG, row.baseB = 0.8, 0.8, 0.8
+        end
+        row.label:SetTextColor(row.baseR, row.baseG, row.baseB)
+        row:Show()
     end
     for j = count + 1, table.getn(channelPopup.rows) do
         channelPopup.rows[j]:Hide()
     end
-    if count == 0 then
-        Status("No channels joined.", 1, 0.4, 0.4)
-        return
-    end
+    if count == 0 then return end
     channelPopup:SetWidth(158)
     channelPopup:SetHeight(count * 16 + 8)
     channelPopup:ClearAllPoints()
     channelPopup:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
     channelPopup:Show()
+end
+
+-- Ch drop-up: joined channels by name, built fresh from GetChannelList()
+-- on each open (the list is empty-ish right after login, so never cache it)
+local function OpenChannelPopup(anchor)
+    local items = {}
+    local list = { GetChannelList() }
+    for i = 1, table.getn(list), 2 do
+        local id, name = list[i], list[i + 1]
+        if type(name) == "string" then
+            table.insert(items, {
+                text = id .. ". " .. name,
+                gold = (name == WTBoxDB.channelName),
+                id = id, name = name,
+                func = function(item)
+                    WTBoxDB.channelName = item.name
+                    targetBox:SetText(tostring(item.id))
+                    SelectChannel(IDX.CHANNEL, true)
+                end,
+            })
+        end
+    end
+    if table.getn(items) == 0 then
+        Status("No channels joined.", 1, 0.4, 0.4)
+        return
+    end
+    OpenListPopup(anchor, items)
+end
+
+-- W drop-up: last 5 whisper contacts (incoming and outgoing), newest first
+local MAX_RECENT_WHISPERS = 5
+local function AddRecentWhisper(name)
+    if not name or name == "" then return end
+    WTBoxDB.recentWhispers = WTBoxDB.recentWhispers or {}
+    local t = WTBoxDB.recentWhispers
+    for i = table.getn(t), 1, -1 do
+        if t[i] == name then table.remove(t, i) end
+    end
+    table.insert(t, 1, name)
+    while table.getn(t) > MAX_RECENT_WHISPERS do
+        table.remove(t)
+    end
+end
+
+local function OpenWhisperPopup(anchor)
+    local items = {}
+    local t = WTBoxDB.recentWhispers or {}
+    for i = 1, table.getn(t) do
+        local name = t[i]
+        table.insert(items, {
+            text = name,
+            gold = (targetBox and name == targetBox:GetText()),
+            func = function(item)
+                targetBox:SetText(item.text)
+                SelectChannel(IDX.WHISPER, true)
+            end,
+        })
+    end
+    OpenListPopup(anchor, items)
 end
 
 -- ============================================================================
@@ -575,6 +622,12 @@ local function CreateUI()
             b:SetScript("OnClick", function()
                 OpenChannelPopup(this)
             end)
+        elseif CHANNELS[i].key == "WHISPER" then
+            -- clicking W selects whisper mode and offers recent contacts
+            b:SetScript("OnClick", function()
+                SelectChannel(idx, true)
+                OpenWhisperPopup(this)
+            end)
         end
         if prev then
             b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
@@ -775,6 +828,7 @@ local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("VARIABLES_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("CHAT_MSG_WHISPER")
+eventFrame:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
 eventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
 eventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
 eventFrame:RegisterEvent("UPDATE_BATTLEFIELD_STATUS")
@@ -782,6 +836,9 @@ eventFrame:RegisterEvent("PLAYER_GUILD_UPDATE")
 eventFrame:SetScript("OnEvent", function()
     if event == "CHAT_MSG_WHISPER" then
         lastWhisperFrom = arg2
+        AddRecentWhisper(arg2)
+    elseif event == "CHAT_MSG_WHISPER_INFORM" then
+        AddRecentWhisper(arg2)
     elseif event == "VARIABLES_LOADED" then
         local wasOpen = WTBoxDB.open
         -- pcall so a build error reports its REAL origin instead of leaving a
