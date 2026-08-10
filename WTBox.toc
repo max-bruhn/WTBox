@@ -1,6 +1,6 @@
 ## Interface: 11200
 ## Title: WTBox
-## Notes: Opt-in translation compose box (EN<->ZH), built on WoWTranslate. Type, translate, review, send - your normal chat is never touched. Requires the WoWTranslate addon and DLL. |cff888888/wtb|r
+## Notes: Translation box built on WoWTranslate. Write EN<->ZH, verify the result, post to any channel. Type /wtb
 ## Author: Ronniel
 ## Version: 1.2
 ## Dependencies: WoWTranslate
