@@ -271,8 +271,20 @@ local function OpenListPopup(anchor, items)
     if not channelPopup then
         channelPopup = CreateFrame("Frame", "WTBoxListPopup", frame)
         channelPopup:SetFrameStrata("DIALOG")
+        channelPopup:SetFrameLevel(20)
         SkinPanel(channelPopup, 0.95)
         channelPopup.rows = {}
+        -- invisible fullscreen catcher just below the popup: clicking
+        -- anywhere outside the list closes it (Blizzard-dropdown pattern)
+        local catcher = CreateFrame("Button", "WTBoxPopupCatcher", UIParent)
+        catcher:SetFrameStrata("DIALOG")
+        catcher:SetFrameLevel(10)
+        catcher:SetAllPoints(UIParent)
+        catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        catcher:Hide()
+        catcher:SetScript("OnClick", function() channelPopup:Hide() end)
+        channelPopup:SetScript("OnShow", function() catcher:Show() end)
+        channelPopup:SetScript("OnHide", function() catcher:Hide() end)
     end
     channelPopup.anchor = anchor
     local count = table.getn(items)
