@@ -220,6 +220,11 @@ local function SkinButtonFrame(b)
         local ok = pcall(pfUI.api.SkinButton, b)
         if ok then return end
     end
+    -- fallback look: the template's default font is borderline large for
+    -- these compact buttons
+    b:SetTextFontObject(GameFontNormalSmall)
+    b:SetHighlightFontObject(GameFontHighlightSmall)
+    b:SetDisabledFontObject(GameFontDisableSmall)
 end
 
 -- Background opacity: text is untouched, only the backdrop fades.
