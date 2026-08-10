@@ -1073,7 +1073,9 @@ local function CreateMainUI()
     clearBtn:SetPoint("RIGHT", inputBox, "RIGHT", -3, 0)
     clearBtn:SetFrameLevel(inputBox:GetFrameLevel() + 2)
     local clearLabel = clearBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    clearLabel:SetAllPoints(clearBtn)
+    -- centered with a 1px upward nudge: the lowercase glyph + its shadow
+    -- read visually low, noticeable in the taller classic input
+    clearLabel:SetPoint("CENTER", clearBtn, "CENTER", 0, 1)
     clearLabel:SetText("|cff777777x|r")
     clearBtn:SetScript("OnClick", function()
         inputBox:SetText("")
