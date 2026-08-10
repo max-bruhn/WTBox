@@ -19,6 +19,136 @@ local CHANNELS = {
 local IDX = { SAY = 1, YELL = 2, PARTY = 3, RAID = 4, BATTLEGROUND = 5, GUILD = 6,
               OFFICER = 7, WHISPER = 8, CHANNEL = 9 }
 
+-- ============================================================================
+-- Localization + translation direction
+-- ============================================================================
+-- Direction comes live from WoWTranslate's config, so a Chinese player whose
+-- WoWTranslate is set to zh->en outgoing gets a ZH->EN compose box for free.
+
+local function GetLangs()
+    local from = (WoWTranslateDB and WoWTranslateDB.outgoingFromLang) or "en"
+    local to = (WoWTranslateDB and WoWTranslateDB.outgoingToLang) or "zh"
+    return from, to
+end
+
+local LOCALES = {
+    en = {
+        langNames = { en = "EN", zh = "ZH" },
+        translate = "Translate", verify = "Verify", send_fmt = "Send %s",
+        nothing_send = "Nothing to send.",
+        too_long_fmt = "Too long: %d/%d bytes.",
+        whisper_target = "Enter a whisper target.",
+        channel_number = "Enter a channel number.",
+        not_in_channel_fmt = "Not in channel '%s'.",
+        dup_blocked = "Duplicate blocked (2s).",
+        sent_fmt = "Sent to %s.",
+        type_first = "Type something first.",
+        wt_not_loaded = "WoWTranslate addon not loaded.",
+        dll_not_responding = "WoWTranslate.dll not responding.",
+        glossary_match = "Glossary match - review & Send.",
+        translating = "Translating...",
+        bytes_review_fmt = "%d/%d bytes. Review, then Send.",
+        bytes_too_long_fmt = "%d/%d bytes - too long, shorten it!",
+        error_fmt = "Error: %s",
+        queue_full = "Queue full - try again.",
+        nothing_verify = "Nothing to verify - translate first.",
+        verifying = "verifying...",
+        back_prefix = "back: ",
+        verify_failed_fmt = "verify failed: %s",
+        no_channels = "No channels joined.",
+        unusable = {
+            PARTY = "Not in a party.", RAID = "Not in a raid.",
+            BATTLEGROUND = "Not in a battleground.",
+            GUILD = "Not in a guild.", OFFICER = "Not in a guild.",
+        },
+        chShort = { SAY = "S", YELL = "Y", PARTY = "P", RAID = "R", BATTLEGROUND = "BG",
+                    GUILD = "G", OFFICER = "O", WHISPER = "W", CHANNEL = "Ch" },
+        chLabel = { SAY = "Say", YELL = "Yell", PARTY = "Party", RAID = "Raid",
+                    BATTLEGROUND = "BG", GUILD = "Guild", OFFICER = "Officer",
+                    WHISPER = "Whisper", CHANNEL = "Channel" },
+        pin = "Pin open", chatlog = "Chat log", opacity = "Background opacity",
+        settings_tooltip = "WTBox settings",
+        loaded = "loaded. /wtb to open, /wtb help for options.",
+        merged_fmt = " Merged %d custom glossary entries.",
+        lang_set = "UI language: %s (takes effect after reload/relog)",
+        help = {
+            "/wtb            - toggle the box",
+            "/wtb <text>     - open and translate <text>",
+            "/wtb pin        - keep the box always open",
+            "/wtb alpha <0-100> - background opacity",
+            "/wtb lang en|zh|auto - UI language",
+            "/wtb reset      - reset position",
+            "/wtb log on|off - chat logging for glossary mining",
+        },
+    },
+    zh = {
+        langNames = { en = "英文", zh = "中文" },
+        translate = "翻译", verify = "回译", send_fmt = "发%s",
+        nothing_send = "没有可发送的内容。",
+        too_long_fmt = "太长了：%d/%d 字节。",
+        whisper_target = "请输入密语对象。",
+        channel_number = "请输入频道编号。",
+        not_in_channel_fmt = "未加入频道'%s'。",
+        dup_blocked = "重复消息已拦截(2秒)。",
+        sent_fmt = "已发送至%s。",
+        type_first = "请先输入内容。",
+        wt_not_loaded = "WoWTranslate 插件未加载。",
+        dll_not_responding = "WoWTranslate.dll 无响应。",
+        glossary_match = "词典命中 - 请确认后发送。",
+        translating = "翻译中...",
+        bytes_review_fmt = "%d/%d 字节。确认后发送。",
+        bytes_too_long_fmt = "%d/%d 字节 - 太长，请精简！",
+        error_fmt = "错误：%s",
+        queue_full = "队列已满 - 请重试。",
+        nothing_verify = "请先翻译再回译。",
+        verifying = "回译中...",
+        back_prefix = "回译: ",
+        verify_failed_fmt = "回译失败: %s",
+        no_channels = "未加入任何频道。",
+        unusable = {
+            PARTY = "未组队。", RAID = "不在团队中。",
+            BATTLEGROUND = "不在战场中。",
+            GUILD = "未加入公会。", OFFICER = "未加入公会。",
+        },
+        chShort = { SAY = "说", YELL = "喊", PARTY = "队", RAID = "团", BATTLEGROUND = "战",
+                    GUILD = "会", OFFICER = "官", WHISPER = "密", CHANNEL = "频" },
+        chLabel = { SAY = "说话", YELL = "大喊", PARTY = "小队", RAID = "团队",
+                    BATTLEGROUND = "战场", GUILD = "公会", OFFICER = "官员",
+                    WHISPER = "密语", CHANNEL = "频道" },
+        pin = "常驻打开", chatlog = "聊天记录", opacity = "背景不透明度",
+        settings_tooltip = "WTBox 设置",
+        loaded = "已加载。输入 /wtb 打开翻译框，/wtb help 查看命令。",
+        merged_fmt = " 已合并 %d 条自定义词条。",
+        lang_set = "界面语言：%s（重载界面或重新登录后生效）",
+        help = {
+            "/wtb            - 打开/关闭翻译框",
+            "/wtb <文本>     - 打开并立即翻译<文本>",
+            "/wtb pin        - 常驻显示翻译框",
+            "/wtb alpha <0-100> - 背景不透明度",
+            "/wtb lang en|zh|auto - 界面语言",
+            "/wtb reset      - 重置位置",
+            "/wtb log on|off - 聊天记录（用于扩充词典）",
+        },
+    },
+}
+
+local L = LOCALES.en
+
+local function LangName(code)
+    return L.langNames[code] or string.upper(code)
+end
+
+-- UI language: explicit setting, else follow the translation direction
+-- (outgoing FROM Chinese means a Chinese-speaking user)
+local function ResolveLocale()
+    local lang = WTBoxDB.uiLang
+    if lang ~= "en" and lang ~= "zh" then
+        local from = GetLangs()
+        lang = (from == "zh") and "zh" or "en"
+    end
+    L = LOCALES[lang] or LOCALES.en
+end
+
 local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
@@ -172,12 +302,6 @@ local function ChannelUsable(key)
     return true
 end
 
-local UNUSABLE_REASON = {
-    PARTY = "Not in a party.", RAID = "Not in a raid.",
-    BATTLEGROUND = "Not in a battleground.",
-    GUILD = "Not in a guild.", OFFICER = "Not in a guild.",
-}
-
 -- Numbered channels renumber when one is left, so identity is stored by
 -- NAME (WTBoxDB.channelName) and resolved to a number when needed.
 local function FindChannelByName(wanted)
@@ -204,12 +328,13 @@ local function UpdateChannelButtons()
     local current, active = CurrentChannel()
     for i, b in ipairs(channelButtons) do
         local ch = CHANNELS[i]
+        local short = L.chShort[ch.key] or ch.short
         if i == active then
-            b:SetText(ch.color .. ch.short .. "|r")
+            b:SetText(ch.color .. short .. "|r")
         elseif ChannelUsable(ch.key) then
-            b:SetText("|cff777777" .. ch.short .. "|r")
+            b:SetText("|cff777777" .. short .. "|r")
         else
-            b:SetText("|cff3a3a3a" .. ch.short .. "|r")
+            b:SetText("|cff3a3a3a" .. short .. "|r")
         end
     end
     if current.key == "WHISPER" then
@@ -241,7 +366,7 @@ end
 
 local function SelectChannel(i, manual)
     if manual and CHANNELS[i] and not ChannelUsable(CHANNELS[i].key) then
-        Status(UNUSABLE_REASON[CHANNELS[i].key] or "Unavailable.", 1, 0.4, 0.4)
+        Status(L.unusable[CHANNELS[i].key] or "?", 1, 0.4, 0.4)
         return
     end
     WTBoxDB.channel = i
@@ -349,7 +474,7 @@ local function OpenChannelPopup(anchor)
         end
     end
     if table.getn(items) == 0 then
-        Status("No channels joined.", 1, 0.4, 0.4)
+        Status(L.no_channels, 1, 0.4, 0.4)
         return
     end
     OpenListPopup(anchor, items)
@@ -393,11 +518,11 @@ end
 
 local function DoSend(text)
     if not text or text == "" then
-        Status("Nothing to send.", 1, 0.4, 0.4)
+        Status(L.nothing_send, 1, 0.4, 0.4)
         return
     end
     if string.len(text) > MAX_CHAT_BYTES then
-        Status("Too long: " .. string.len(text) .. "/" .. MAX_CHAT_BYTES .. " bytes.", 1, 0.4, 0.4)
+        Status(string.format(L.too_long_fmt, string.len(text), MAX_CHAT_BYTES), 1, 0.4, 0.4)
         return
     end
     local ch = CurrentChannel()
@@ -405,7 +530,7 @@ local function DoSend(text)
     if ch.key == "WHISPER" then
         target = targetBox:GetText()
         if not target or target == "" then
-            Status("Enter a whisper target.", 1, 0.4, 0.4)
+            Status(L.whisper_target, 1, 0.4, 0.4)
             targetBox:SetFocus()
             return
         end
@@ -422,9 +547,9 @@ local function DoSend(text)
         end
         if not target then
             if WTBoxDB.channelName then
-                Status("Not in channel '" .. WTBoxDB.channelName .. "'.", 1, 0.4, 0.4)
+                Status(string.format(L.not_in_channel_fmt, WTBoxDB.channelName), 1, 0.4, 0.4)
             else
-                Status("Enter a channel number.", 1, 0.4, 0.4)
+                Status(L.channel_number, 1, 0.4, 0.4)
                 targetBox:SetFocus()
             end
             return
@@ -439,14 +564,14 @@ local function DoSend(text)
     -- lag double-tap) would post the same line twice
     local now = GetTime()
     if text == lastSendText and (now - lastSendAt) < 2 then
-        Status("Duplicate blocked (2s).", 1, 0.8, 0.4)
+        Status(L.dup_blocked, 1, 0.8, 0.4)
         return
     end
     lastSendText = text
     lastSendAt = now
     SendChatMessage(text, ch.key, nil, target)
-    -- inputs are kept on purpose: re-send in English or to another channel
-    Status("Sent to " .. ch.label .. ".", 0.4, 1, 0.4)
+    -- inputs are kept on purpose: re-send untranslated or to another channel
+    Status(string.format(L.sent_fmt, L.chLabel[ch.key] or ch.label), 0.4, 1, 0.4)
 end
 
 -- sendAfter: translate and immediately post the result (Send CN with an
@@ -455,63 +580,67 @@ local function DoTranslate(sendAfter)
     if translating then return end
     local text = inputBox:GetText()
     if not text or text == "" then
-        Status("Type something first.", 1, 0.4, 0.4)
+        Status(L.type_first, 1, 0.4, 0.4)
         inputBox:SetFocus()
         return
     end
 
     if not WoWTranslate_API then
-        Status("WoWTranslate addon not loaded.", 1, 0.4, 0.4)
+        Status(L.wt_not_loaded, 1, 0.4, 0.4)
         return
     end
     if not WoWTranslate_API.IsAvailable() then
         WoWTranslate_API.CheckDLL()
         if not WoWTranslate_API.IsAvailable() then
-            Status("WoWTranslate.dll not responding.", 1, 0.4, 0.4)
+            Status(L.dll_not_responding, 1, 0.4, 0.4)
             return
         end
     end
 
-    -- Whole-message glossary hit needs no machine translation at all
-    if WoWTranslate_CheckOutGlossaryExact then
-        local exact = WoWTranslate_CheckOutGlossaryExact(text)
-        if exact then
-            previewBox:SetText(exact)
-            if sendAfter then
-                DoSend(exact)
-            else
-                Status("Glossary match - review & Send.", 0.4, 1, 0.4)
-            end
-            return
-        end
-    end
-
-    -- Substitute known WoW terms before machine translation, same as WoWTranslate does
+    -- WoWTranslate's out-glossaries are authored English-keyed -> Chinese,
+    -- so only apply them when actually translating FROM English
+    local fromLang = GetLangs()
     local toTranslate = text
-    if WoWTranslate_CheckOutGlossaryPartial then
-        local partial = WoWTranslate_CheckOutGlossaryPartial(text)
-        if partial then toTranslate = partial end
+    if fromLang == "en" then
+        -- Whole-message glossary hit needs no machine translation at all
+        if WoWTranslate_CheckOutGlossaryExact then
+            local exact = WoWTranslate_CheckOutGlossaryExact(text)
+            if exact then
+                previewBox:SetText(exact)
+                if sendAfter then
+                    DoSend(exact)
+                else
+                    Status(L.glossary_match, 0.4, 1, 0.4)
+                end
+                return
+            end
+        end
+        -- Substitute known WoW terms before machine translation
+        if WoWTranslate_CheckOutGlossaryPartial then
+            local partial = WoWTranslate_CheckOutGlossaryPartial(text)
+            if partial then toTranslate = partial end
+        end
     end
 
     translating = true
     translateButton:Disable()
     if verifyText then verifyText:SetText("") end
-    Status("Translating...", 0.8, 0.8, 0.4)
+    Status(L.translating, 0.8, 0.8, 0.4)
 
     local ok = WoWTranslate_API.TranslateOutgoing(toTranslate, function(translation, err)
         translating = false
         translateButton:Enable()
         if err or not translation then
-            Status("Error: " .. tostring(err), 1, 0.4, 0.4)
+            Status(string.format(L.error_fmt, tostring(err)), 1, 0.4, 0.4)
         else
             previewBox:SetText(translation)
             local bytes = string.len(translation)
             if bytes > MAX_CHAT_BYTES then
-                Status(bytes .. "/" .. MAX_CHAT_BYTES .. " bytes - too long, shorten it!", 1, 0.4, 0.4)
+                Status(string.format(L.bytes_too_long_fmt, bytes, MAX_CHAT_BYTES), 1, 0.4, 0.4)
             elseif sendAfter then
                 DoSend(translation)
             else
-                Status(bytes .. "/" .. MAX_CHAT_BYTES .. " bytes. Review, then Send.", 0.4, 1, 0.4)
+                Status(string.format(L.bytes_review_fmt, bytes, MAX_CHAT_BYTES), 0.4, 1, 0.4)
             end
         end
     end)
@@ -519,7 +648,7 @@ local function DoTranslate(sendAfter)
     if not ok then
         translating = false
         translateButton:Enable()
-        Status("Queue full - try again.", 1, 0.4, 0.4)
+        Status(L.queue_full, 1, 0.4, 0.4)
     end
 end
 
@@ -529,27 +658,30 @@ local function DoVerify()
     if verifying then return end
     local text = previewBox:GetText()
     if not text or text == "" then
-        Status("Nothing to verify - translate first.", 1, 0.4, 0.4)
+        Status(L.nothing_verify, 1, 0.4, 0.4)
         return
     end
     if not WoWTranslate_API or not WoWTranslate_API.IsAvailable() then
-        Status("WoWTranslate.dll not responding.", 1, 0.4, 0.4)
+        Status(L.dll_not_responding, 1, 0.4, 0.4)
         return
     end
 
     verifying = true
     verifyButton:Disable()
-    verifyText:SetText("|cff888888verifying...|r")
+    verifyText:SetText("|cff888888" .. L.verifying .. "|r")
 
+    -- back-translate from the outgoing TARGET language; WoWTranslate's
+    -- incoming target (the user's own language) is the destination
+    local _, toLang = GetLangs()
     local ok = WoWTranslate_API.Translate(text, function(translation, err)
         verifying = false
         verifyButton:Enable()
         if err or not translation then
-            verifyText:SetText("|cffff6060verify failed: " .. tostring(err) .. "|r")
+            verifyText:SetText("|cffff6060" .. string.format(L.verify_failed_fmt, tostring(err)) .. "|r")
         else
-            verifyText:SetText("|cffaad8ffback: |r" .. translation)
+            verifyText:SetText("|cffaad8ff" .. L.back_prefix .. "|r" .. translation)
         end
-    end, "zh")
+    end, toLang)
 
     if not ok then
         verifying = false
@@ -624,7 +756,8 @@ local function CreateUI()
 
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -7)
-    title:SetText("|cff33ffccWT|rBox")
+    local dirFrom, dirTo = GetLangs()
+    title:SetText("|cff33ffccWT|rBox  |cff666666" .. string.upper(dirFrom) .. ">" .. string.upper(dirTo) .. "|r")
 
     local close = MakeButton("WTBoxCloseButton", 16, "x", function() frame:Hide() end)
     close:SetHeight(16)
@@ -698,10 +831,10 @@ local function CreateUI()
     verifyText:SetJustifyH("LEFT")
     verifyText:SetJustifyV("TOP")
 
-    translateButton = MakeButton("WTBoxTranslateButton", 68, "Translate", DoTranslate)
+    translateButton = MakeButton("WTBoxTranslateButton", 68, L.translate, DoTranslate)
     translateButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 7)
 
-    local sendCN = MakeButton("WTBoxSendButton", 64, "Send CN", function()
+    local sendTrans = MakeButton("WTBoxSendButton", 64, string.format(L.send_fmt, LangName(dirTo)), function()
         local preview = previewBox:GetText()
         if preview ~= "" then
             DoSend(preview)
@@ -710,13 +843,14 @@ local function CreateUI()
             DoTranslate(true)
         end
     end)
-    sendCN:SetPoint("LEFT", translateButton, "RIGHT", 3, 0)
+    sendTrans:SetPoint("LEFT", translateButton, "RIGHT", 3, 0)
 
-    local sendEN = MakeButton("WTBoxSendENButton", 64, "Send EN", function() DoSend(inputBox:GetText()) end)
-    sendEN:SetPoint("LEFT", sendCN, "RIGHT", 3, 0)
+    local sendOrig = MakeButton("WTBoxSendENButton", 64, string.format(L.send_fmt, LangName(dirFrom)),
+        function() DoSend(inputBox:GetText()) end)
+    sendOrig:SetPoint("LEFT", sendTrans, "RIGHT", 3, 0)
 
-    verifyButton = MakeButton("WTBoxVerifyButton", 50, "Verify", DoVerify)
-    verifyButton:SetPoint("LEFT", sendEN, "RIGHT", 3, 0)
+    verifyButton = MakeButton("WTBoxVerifyButton", 50, L.verify, DoVerify)
+    verifyButton:SetPoint("LEFT", sendOrig, "RIGHT", 3, 0)
 
     statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     statusText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -58, -8)
@@ -737,7 +871,7 @@ local function CreateUI()
     pinCheck:SetWidth(20)
     pinCheck:SetHeight(20)
     pinCheck:SetPoint("TOPLEFT", settingsFrame, "TOPLEFT", 8, -6)
-    getglobal("WTBoxPinCheckText"):SetText("Pin open")
+    getglobal("WTBoxPinCheckText"):SetText(L.pin)
     pinCheck:SetScript("OnClick", function()
         WTBoxDB.pinned = this:GetChecked() and true or false
     end)
@@ -746,7 +880,7 @@ local function CreateUI()
     logCheck:SetWidth(20)
     logCheck:SetHeight(20)
     logCheck:SetPoint("LEFT", pinCheck, "RIGHT", 78, 0)
-    getglobal("WTBoxLogCheckText"):SetText("Chat log")
+    getglobal("WTBoxLogCheckText"):SetText(L.chatlog)
     logCheck:SetScript("OnClick", function()
         WTBoxDB.chatlog = this:GetChecked() and true or false
         if LoggingChat then
@@ -762,7 +896,7 @@ local function CreateUI()
     alphaSlider:SetValueStep(5)
     getglobal("WTBoxAlphaSliderLow"):SetText("")
     getglobal("WTBoxAlphaSliderHigh"):SetText("")
-    getglobal("WTBoxAlphaSliderText"):SetText("Background opacity")
+    getglobal("WTBoxAlphaSliderText"):SetText(L.opacity)
     alphaSlider:SetScript("OnValueChanged", function()
         local v = math.floor(this:GetValue() + 0.5)
         WTBoxDB.alpha = v / 100
@@ -797,7 +931,7 @@ local function CreateUI()
     cfg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -23, -5)
     cfg:SetScript("OnEnter", function()
         GameTooltip:SetOwner(this, "ANCHOR_LEFT")
-        GameTooltip:SetText("WTBox settings")
+        GameTooltip:SetText(L.settings_tooltip)
         GameTooltip:Show()
     end)
     cfg:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -871,6 +1005,7 @@ eventFrame:SetScript("OnEvent", function()
         AddRecentWhisper(arg2)
     elseif event == "VARIABLES_LOADED" then
         local wasOpen = WTBoxDB.open
+        ResolveLocale()
         -- pcall so a build error reports its REAL origin instead of leaving a
         -- half-built UI that throws confusing follow-up errors on every event
         local ok, err = pcall(CreateUI)
@@ -881,8 +1016,8 @@ eventFrame:SetScript("OnEvent", function()
         end
         local n = 0
         if WTBox_MergeGlossaries then n = WTBox_MergeGlossaries() end
-        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r loaded. /wtb to open, /wtb help for options." ..
-            (n > 0 and (" Merged " .. n .. " custom glossary entries.") or ""))
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r " .. L.loaded ..
+            (n > 0 and string.format(L.merged_fmt, n) or ""))
         if WTBoxDB.pinned or wasOpen then
             frame:Show()
         end
@@ -948,13 +1083,18 @@ SlashCmdList["WTBOX"] = function(msg)
             frame:Show()
         end
     elseif msg == "help" then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r commands (or click |cffffffffcfg|r in the box):")
-        DEFAULT_CHAT_FRAME:AddMessage("/wtb            - toggle the box")
-        DEFAULT_CHAT_FRAME:AddMessage("/wtb <text>     - open and translate <text>")
-        DEFAULT_CHAT_FRAME:AddMessage("/wtb pin        - keep the box always open")
-        DEFAULT_CHAT_FRAME:AddMessage("/wtb alpha <0-100> - background opacity")
-        DEFAULT_CHAT_FRAME:AddMessage("/wtb reset      - reset position")
-        DEFAULT_CHAT_FRAME:AddMessage("/wtb log on|off - chat logging for glossary mining")
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccWTBox|r commands:")
+        for i = 1, table.getn(L.help) do
+            DEFAULT_CHAT_FRAME:AddMessage(L.help[i])
+        end
+    elseif msg == "lang en" or msg == "lang zh" or msg == "lang auto" then
+        local lang = string.sub(msg, 6)
+        if lang == "auto" then
+            WTBoxDB.uiLang = nil
+        else
+            WTBoxDB.uiLang = lang
+        end
+        DEFAULT_CHAT_FRAME:AddMessage("WTBox: " .. string.format(L.lang_set, lang))
     else
         local handled = false
         for num in string.gfind(msg, "^alpha (%d+)$") do

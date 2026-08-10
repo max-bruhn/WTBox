@@ -1,8 +1,10 @@
 # WTBox
 
-**Opt-in English → Chinese compose box for vanilla WoW (1.12) clients, built on top of [WoWTranslate](https://github.com/paokkerkir/wow-translate).**
+**Opt-in translation compose box for vanilla WoW (1.12) clients, built on top of [WoWTranslate](https://github.com/paokkerkir/wow-translate). Works both ways: English → Chinese for English speakers, Chinese → English for Chinese speakers (中文界面已支持).**
 
-WoWTranslate's automatic outgoing translation is all-or-nothing per channel: with it enabled, *everything* you type gets translated — annoying when you play with English speakers too. WTBox solves this: your normal chat is **never touched**. When you want to say something in Chinese, you use a small compose box: type English, hit Translate, review (or edit) the Chinese, and send it to the right channel.
+WoWTranslate's automatic outgoing translation is all-or-nothing per channel: with it enabled, *everything* you type gets translated — annoying when you play with speakers of your own language too. WTBox solves this: your normal chat is **never touched**. When you want to say something in the other language, you use a small compose box: type in your language, hit Translate, review (or edit) the result, and send it to the right channel.
+
+The translation direction follows your WoWTranslate config (`outgoingFromLang` → `outgoingToLang`), so a Chinese player with zh→en outgoing automatically gets a ZH→EN box — and the UI itself switches to Chinese (auto-detected, or force with `/wtb lang en|zh|auto`).
 
 ```
 +--------------------------------------+
@@ -48,6 +50,7 @@ WoWTranslate's automatic outgoing translation is all-or-nothing per channel: wit
 | `/wtb <text>` | Open the box and translate `<text>` immediately |
 | `/wtb pin` | Keep the box open permanently |
 | `/wtb alpha <0-100>` | Background opacity |
+| `/wtb lang en\|zh\|auto` | UI language (auto follows your translation direction) |
 | `/wtb reset` | Reset position to the default corner |
 | `/wtb log on\|off` | Chat logging to `Logs\WoWChatLog.txt` (for glossary mining) |
 | `/wtb help` | List commands |
