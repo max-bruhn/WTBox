@@ -975,6 +975,9 @@ local function ToggleBox(prefill)
     if frame:IsVisible() and (not prefill or prefill == "") then
         if not WTBoxDB.pinned then
             frame:Hide()
+        else
+            -- pinned: /wtb still rescues a box stranded off-screen
+            EnsureOnScreen()
         end
         return
     end
@@ -1023,6 +1026,9 @@ eventFrame:SetScript("OnEvent", function()
         -- new zone/instance = new context: re-arm smart preselect
         manualChannel = false
         if frame and frame:IsVisible() then
+            -- at login OnShow fires before layout, so GetLeft() is nil and the
+            -- off-screen check can't run there; by now geometry is real
+            EnsureOnScreen()
             SmartSelect()
         end
     elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE"
