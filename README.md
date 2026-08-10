@@ -1,94 +1,52 @@
 # WTBox
 
-**Opt-in translation compose box for vanilla WoW (1.12) clients, built on top of [WoWTranslate](https://github.com/paokkerkir/wow-translate). Works both ways: English → Chinese for English speakers, Chinese → English for Chinese speakers (中文界面已支持).**
+**Chat with Chinese players without the language barrier** (or with English players, if you're Chinese — 支持中文界面).
 
-WoWTranslate's automatic outgoing translation is all-or-nothing per channel: with it enabled, *everything* you type gets translated — annoying when you also play with speakers of your own language. WTBox solves this: your normal chat is **never touched**. When you want to say something in the other language, you use a small compose box: type in your language, hit Translate, review (or edit) the result, and send it to the right channel.
+WTBox lets you translate individual messages and post them into the channel of your liking — party, raid, battleground, guild, whisper or World. You can also verify a translation by translating it back, so you can better assess what you're actually about to say. Your normal chat stays completely untouched: the addon only translates when you ask it to.
 
-The translation direction follows your WoWTranslate config (`outgoingFromLang` → `outgoingToLang`), so a Chinese player with zh→en outgoing automatically gets a ZH→EN box — and the UI itself switches to Chinese (auto-detected, or force with `/wtb lang en|zh|auto`).
-
-```
-+--------------------------------------+
-| WTBox  EN>ZH        [status]  ...  x |
-| [S][Y][P][R][BG][G][O][W][Ch] [tgt ] |
-| [ your text                      x ] |
-| [ translation preview (editable)   ] |
-|  back: back-translation check        |
-| [Translate][Send ZH][Send EN][Verify]|
-+--------------------------------------+
-```
-
-## Features
-
-- **Opt-in only** — outgoing chat is never intercepted; the box is a separate tool
-- **One-click send** — `Send ZH` with untranslated text translates and posts as soon as the result arrives; glossary phrases post instantly with no network round-trip
-- **Quick channel buttons** — Say / Yell / Party / Raid / BG / Guild / Officer / Whisper / Channel; fixed positions, channels you can't use right now are dimmed
-- **Smart channel preselect** — opens on BG in a battleground, Raid in a raid, Party in a group, Say otherwise; backs off as soon as you pick manually
-- **Drop-up pickers** — the Ch button lists your joined channels by name (World, Trade, …); the W button lists your last 5 whisper contacts
-- **Editable preview + Verify** — fix the translation before sending, or back-translate it in-game to check the meaning (the 1.12 client can't copy Chinese text to the clipboard)
-- **Glossary aware** — WoW terms (dungeon names, battleground callouts, slang) are handled through curated glossaries before machine translation; add your own in `WTBox_Glossary.lua`
-- **Keybinding** — bind a key (Key Bindings → WTBox) that opens the box and focuses the input
-- **pfUI styling** — skins itself with pfUI when present; flat dark fallback otherwise
-- **Stays out of your way** — keyboard is only captured when you click into a text field; clicking the world releases it. Window position, opacity, open state, and settings persist; if a UI-scale change strands it off-screen, it re-centers itself
-- **Zero idle cost** — no OnUpdate handlers, no timers; event-driven only
-
-## Requirements
-
-**[WoWTranslate](https://github.com/paokkerkir/wow-translate) is required.** WTBox contains no translation engine of its own — it drives WoWTranslate's, which does the actual translating (free Google endpoint, no API key). Install both its DLL and its addon and confirm `/wt` works in-game before installing WTBox. Without it, the game's addon list will show WTBox as *"Dependency missing: WoWTranslate"* and refuse to load it — that is expected, not a bug.
-
-A vanilla **1.12** client (Turtle WoW–style servers) is assumed.
-
-## Installation (step by step)
-
-1. **Install WoWTranslate first** — download and follow the instructions at
-   https://github.com/paokkerkir/wow-translate (its DLL goes next to `WoW.exe` and into your `dlls.txt`; its addon goes into `Interface\AddOns\`).
-2. **Download WTBox**: on this page, click the green **Code** button → **Download ZIP**.
-   (If a `.zip` is attached under [Releases](../../releases), prefer that one — its folder is already named correctly.)
-3. **Unpack the ZIP.** If the folder inside is called `WTBox-master` or `WTBox-main`, **rename it to exactly `WTBox`** — WoW addons only load when the folder name matches.
-4. **Move the `WTBox` folder** into your game's addon directory:
-   `<your WoW folder>\Interface\AddOns\WTBox`
-   Check you got the nesting right: the file `...\Interface\AddOns\WTBox\WTBox.toc` must exist (not `...\WTBox\WTBox\WTBox.toc`).
-5. **Restart the game completely.** At the character screen, click **AddOns** and confirm WTBox is listed and enabled.
-6. In-game you'll see `WTBox loaded.` in chat. Type **`/wtb`** to open the box.
-
-**Troubleshooting**
-- *WTBox isn't in the addon list* → folder name or nesting is wrong (step 3/4).
-- *"Dependency missing: WoWTranslate"* → step 1 wasn't completed; WTBox needs it to run.
-- *Box translates nothing / errors about the DLL* → WoWTranslate's DLL isn't being loaded; check its install instructions (`dlls.txt`).
-
-## Usage
-
-| Command | Effect |
-|---|---|
-| `/wtb` | Toggle the box (open state persists across relogs) |
-| `/wtb <text>` | Open the box and translate `<text>` immediately |
-| `/wtb pin` | Keep the box open permanently |
-| `/wtb alpha <0-100>` | Background opacity (text stays fully opaque) |
-| `/wtb lang en\|zh\|auto` | UI language (auto follows your translation direction) |
-| `/wtb reset` | Reset position to the default corner |
-| `/wtb help` | List commands |
-
-Workflow: click into the input → type → **Enter** (translate) → review → **Enter** in the preview (send). Or just type and click **Send ZH** — it translates and posts in one step. **Send EN** posts your original text instead. A `...` button in the title bar opens settings (pin, opacity).
-
-## Custom glossary
-
-`WTBox_Glossary.lua` holds your own term mappings, merged into WoWTranslate's tables at load (so WoWTranslate updates never overwrite them):
-
-```lua
-WTBox_OutGlossary["lumber mill"] = "伐木场"   -- English -> Chinese (outgoing)
-WTBox_InGlossary["伐木场"] = "lumber mill"    -- Chinese -> English (incoming)
-```
-
-Keep outgoing entries to unambiguous WoW terms — everyday words would get force-replaced mid-sentence. Tip for finding gaps: the stock `/chatlog` command makes the client write chat to `Logs\WoWChatLog.txt`; skim it after a session for slang the machine translation garbled, and add those terms. Good entries are welcome as GitHub issues — curated ones ship to everyone.
+You get a small chatbox-like window you can **move, pin and hide**. Show it with **`/wtb`**.
 
 ## How it works
 
-WTBox contains no networking and no translation logic of its own. It calls WoWTranslate's public Lua API (`WoWTranslate_API.TranslateOutgoing` / `.Translate`), which hands requests to the WoWTranslate DLL; the DLL does HTTP on a worker thread and the addon polls for results only while a request is in flight. Sending uses the stock `SendChatMessage` — by the time text is sent, it's just text.
+1. Type your message and click **Translate** (or press Enter).
+2. Check the result — edit it if you want, or click **Verify** to see it translated back.
+3. Click **Send** — done. Or skip step 1–2 entirely: **Send ZH** with untranslated text translates and posts in one click.
 
-## License
+Pick the channel with the buttons on top (S = say, P = party, BG = battleground, …). The **Ch** button lists your joined channels like World, and **W** remembers the last people you whispered. The box even preselects the right channel — battleground when you're in a BG, party when you're grouped.
 
-MIT — see [LICENSE](LICENSE).
+## Requirements
+
+You need **[WoWTranslate](https://github.com/paokkerkir/wow-translate)** — it does the actual translating (free, no API key needed). Install it first and make sure `/wt` works in-game. Without it, WTBox shows as *"Dependency missing"* in your addon list.
+
+## Installation
+
+1. Install [WoWTranslate](https://github.com/paokkerkir/wow-translate) first (see above).
+2. Download `WTBox-v1.2.zip` from the [latest release](../../releases/latest) and unpack it.
+3. Put the `WTBox` folder into `<your WoW folder>\Interface\AddOns\`
+   (so that `Interface\AddOns\WTBox\WTBox.toc` exists).
+4. Restart the game. You'll see `WTBox loaded.` in chat — type `/wtb`.
+
+If you downloaded via the green **Code → Download ZIP** button instead, rename the unpacked folder from `WTBox-master` to `WTBox`, or the game won't load it.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/wtb` | Show/hide the box |
+| `/wtb <text>` | Open and translate `<text>` right away |
+| `/wtb pin` | Keep the box always open |
+| `/wtb alpha <0-100>` | Background transparency |
+| `/wtb lang en\|zh\|auto` | UI language |
+| `/wtb reset` | Reset the window position |
+| `/wtb help` | List commands |
+
+There's also a keybind (Key Bindings → WTBox) that opens the box ready to type, and a `...` button on the box for settings.
+
+## Good to know
+
+- WoW terms like dungeon names and battleground callouts are translated from a built-in dictionary, so "inc lumber mill" comes out right. You can add your own terms in `WTBox_Glossary.lua` — good ones are welcome as [issues](../../issues), they'll be added for everyone.
+- Chat messages have a length limit; the box shows you the size and warns before anything gets cut off.
 
 ## Credits
 
-- [WoWTranslate](https://github.com/paokkerkir/wow-translate) by belthazor — the translation engine this addon is built on and requires
-- [pfUI](https://github.com/shagu/pfUI) by Shagu — optional skinning
+Built on [WoWTranslate](https://github.com/paokkerkir/wow-translate) by belthazor. Optional styling via [pfUI](https://github.com/shagu/pfUI). MIT licensed.
