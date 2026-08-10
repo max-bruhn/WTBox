@@ -92,6 +92,13 @@ local function Status(msg, r, g, b)
     end
 end
 
+-- Release keyboard back to the game. Safe to call with nothing focused.
+local function ClearBoxFocus()
+    if inputBox then inputBox:ClearFocus() end
+    if previewBox then previewBox:ClearFocus() end
+    if targetBox then targetBox:ClearFocus() end
+end
+
 -- Reflect current saved settings in the settings panel widgets
 local function SyncSettingsUI()
     if not settingsFrame then return end
@@ -438,10 +445,12 @@ local function CreateUI()
     statusText:SetJustifyH("RIGHT")
     statusText:SetWidth(140)
 
-    -- settings panel (expands below the box via the cfg button)
+    -- settings panel (expands below the box via the cfg button, or above
+    -- when the box sits too close to the bottom of the screen)
     settingsFrame = CreateFrame("Frame", "WTBoxSettings", frame)
     settingsFrame:SetWidth(300)
     settingsFrame:SetHeight(74)
+    settingsFrame:SetFrameLevel(frame:GetFrameLevel() + 5)
     SkinPanel(settingsFrame, 0.85)
     settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
     settingsFrame:Hide()
@@ -489,13 +498,31 @@ local function CreateUI()
     local cfg = MakeButton("WTBoxCfgButton", 30, "cfg", function()
         if settingsFrame:IsVisible() then
             settingsFrame:Hide()
-        else
-            SyncSettingsUI()
-            settingsFrame:Show()
+            return
         end
+        SyncSettingsUI()
+        -- open below when there is room on screen, otherwise above
+        settingsFrame:ClearAllPoints()
+        local fs = frame:GetEffectiveScale()
+        local bottom = (frame:GetBottom() or 0) * fs
+        if bottom >= 80 * fs then
+            settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
+        else
+            settingsFrame:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 2)
+        end
+        settingsFrame:Show()
     end)
     cfg:SetHeight(16)
     cfg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -23, -5)
+
+    -- Keyboard scoping: only a direct click into a text field captures the
+    -- keyboard. Clicking the box background or the game world releases it.
+    frame:SetScript("OnMouseDown", ClearBoxFocus)
+    local origWorldClick = WorldFrame:GetScript("OnMouseDown")
+    WorldFrame:SetScript("OnMouseDown", function()
+        if origWorldClick then origWorldClick() end
+        ClearBoxFocus()
+    end)
 
     ApplyAlpha()
     UpdateChannelButtons()
@@ -504,19 +531,16 @@ end
 local function ToggleBox(prefill)
     if not frame then return end
     if frame:IsVisible() and (not prefill or prefill == "") then
-        if WTBoxDB.pinned then
-            inputBox:SetFocus()
-        else
+        if not WTBoxDB.pinned then
             frame:Hide()
         end
         return
     end
+    -- never auto-grab the keyboard: focus comes only from clicking a field
     frame:Show()
     if prefill and prefill ~= "" then
         inputBox:SetText(prefill)
         DoTranslate()
-    else
-        inputBox:SetFocus()
     end
 end
 
