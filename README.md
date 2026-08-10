@@ -39,7 +39,7 @@ WTBox is built for **Capycraft**, but any vanilla 1.12 server works.
 ## Installation
 
 1. Install [WoWTranslate](https://github.com/paokkerkir/wow-translate) first (see above).
-2. Download `WTBox-v1.2.zip` from the [latest release](../../releases/latest) and unpack it.
+2. Download the ZIP from the [latest release](../../releases/latest) and unpack it.
 3. Put the `WTBox` folder into `<your WoW folder>\Interface\AddOns\`
    (so that `Interface\AddOns\WTBox\WTBox.toc` exists).
 4. Restart the game. You'll see `WTBox loaded.` in chat — type `/wtb`.

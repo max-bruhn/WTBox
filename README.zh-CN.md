@@ -39,7 +39,7 @@ WTBox 让你逐条翻译消息，并发送到你想要的频道。发送前还�
 ## 安装
 
 1. 先安装 [WoWTranslate](https://github.com/paokkerkir/wow-translate)。
-2. 从[最新发布页](../../releases/latest)下载 `WTBox-v1.2.zip` 并解压。
+2. 从[最新发布页](../../releases/latest)下载压缩包并解压。
 3. 把 `WTBox` 文件夹放进 `游戏目录\Interface\AddOns\`。
 4. 重启游戏，输入 `/wtb`。
 
