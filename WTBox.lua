@@ -67,6 +67,7 @@ local LOCALES = {
                     BATTLEGROUND = "BG", GUILD = "Guild", OFFICER = "Officer",
                     WHISPER = "Whisper", CHANNEL = "Channel" },
         pin = "Pin open", opacity = "Background opacity",
+        width = "Width",
         immersive = "Immersive fade",
         immersive_tip = "Fade the box out gently after 10 seconds of no hover, typing, or activity. Hover it (or press your keybind) and it snaps back instantly.",
         style_fmt = "Style: %s",
@@ -126,6 +127,7 @@ local LOCALES = {
                     BATTLEGROUND = "战场", GUILD = "公会", OFFICER = "官员",
                     WHISPER = "密语", CHANNEL = "频道" },
         pin = "常驻打开", opacity = "背景不透明度",
+        width = "宽度",
         immersive = "沉浸淡出",
         immersive_tip = "闲置 10 秒（无悬停、无输入）后翻译框缓慢淡出；将鼠标移上去或按快捷键立即恢复。",
         style_fmt = "风格：%s",
@@ -173,8 +175,10 @@ local MAX_CHAT_BYTES = 255
 local frame, inputBox, previewBox, statusText, targetBox, translateButton
 local verifyText, verifyButton
 local settingsFrame, pinCheck, immersiveCheck, styleButton, applyButton, alphaSlider, alphaValueLabel
+local widthSlider, widthValueLabel
 local channelPopup
 local channelButtons = {}
+local bottomButtons = {}
 local lastSendText, lastSendAt = nil, 0
 local translating = false
 local verifying = false
@@ -458,6 +462,11 @@ local function SyncSettingsUI()
     local pct = math.floor(GetAlpha() * 100 + 0.5)
     alphaSlider:SetValue(pct)
     alphaValueLabel:SetText(pct .. "%")
+    if widthSlider then
+        local w = WTBoxDB.width or 340
+        widthSlider:SetValue(w)
+        widthValueLabel:SetText(tostring(w))
+    end
 end
 
 local function CycleStyle()
@@ -492,6 +501,68 @@ local function EnsureOnScreen()
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
+end
+
+-- ============================================================================
+-- Responsive layout: the channel row and the bottom button row flow like
+-- text and wrap onto extra lines when the box is narrow; the frame height
+-- follows. Runs only at build time and when the width slider moves.
+-- ============================================================================
+
+local function Relayout()
+    if not frame or not inputBox then return end
+    local W = WTBoxDB.width or 340
+    if W < 220 then W = 220 elseif W > 420 then W = 420 end
+    frame:SetWidth(W)
+    local right = W - 8
+
+    -- channel row(s): buttons + the target box flow left to right
+    local x, y = 8, -24
+    local rows = 1
+    local function place(item, w, gap)
+        if x + w > right and x > 8 then
+            x = 8
+            y = y - 20
+            rows = rows + 1
+        end
+        item:ClearAllPoints()
+        item:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
+        x = x + w + gap
+    end
+    for i = 1, table.getn(channelButtons) do
+        place(channelButtons[i], channelButtons[i]:GetWidth(), 2)
+    end
+    place(targetBox, targetBox:GetWidth(), 2)
+
+    -- edit boxes and text widths
+    local ebH = (STYLE == "classic") and 22 or 18
+    local inner = W - 16
+    local top = 24 + rows * 20 + 2
+    inputBox:ClearAllPoints()
+    inputBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -top)
+    inputBox:SetWidth(inner)
+    previewBox:SetWidth(inner)
+    verifyText:SetWidth(inner - 4)
+    statusText:SetWidth(math.max(60, W - 200))
+
+    -- bottom button row(s)
+    local bTop = top + ebH + 4 + ebH + 3 + 13 + 4
+    x, y = 8, -bTop
+    local bRows = 1
+    for i = 1, table.getn(bottomButtons) do
+        local b = bottomButtons[i]
+        local w = b:GetWidth()
+        if x + w > right and x > 8 then
+            x = 8
+            y = y - 21
+            bRows = bRows + 1
+        end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
+        x = x + w + 3
+    end
+
+    frame:SetHeight(bTop + bRows * 18 + (bRows - 1) * 3 + 7)
 end
 
 -- ============================================================================
@@ -980,11 +1051,8 @@ end
 local function CreateMainUI()
     frame = CreateFrame("Frame", "WTBoxFrame", UIParent)
     frame:Hide()   -- frames spawn visible; hide FIRST so a failed build stays hidden
-    frame:SetWidth(340)
-    -- height follows the edit-box size: 46 header/channel rows + two boxes
-    -- with gaps + a one-line verify strip + the button row
-    local ebH = (STYLE == "classic") and 22 or 18
-    frame:SetHeight(95 + 2 * ebH)
+    frame:SetWidth(WTBoxDB.width or 340)
+    frame:SetHeight(146)   -- placeholder; Relayout computes the real size
     SkinPanel(frame, 0.85)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -1016,9 +1084,8 @@ local function CreateMainUI()
     close:SetHeight(16)
     close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -5)
 
-    -- quick channel buttons
+    -- quick channel buttons (positioned by Relayout)
     local widths = { 24, 24, 24, 24, 28, 24, 24, 24, 28 }
-    local prev = nil
     for i = 1, 9 do
         local idx = i
         local b = MakeButton("WTBoxChan" .. CHANNELS[i].key, widths[i], CHANNELS[i].short,
@@ -1043,22 +1110,14 @@ local function CreateMainUI()
                 end
             end)
         end
-        if prev then
-            b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
-        else
-            b:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -24)
-        end
         channelButtons[i] = b
-        prev = b
     end
 
     targetBox = MakeEditBox("WTBoxTargetBox", 78)
-    targetBox:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     targetBox:SetMaxLetters(12)
     targetBox:SetScript("OnEnterPressed", function() inputBox:SetFocus() end)
 
     inputBox = MakeEditBox("WTBoxInputBox", 324)
-    inputBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -46)
     inputBox:SetTextInsets(5, 16, 0, 0)
     -- Escape releases focus only (MakeEditBox default); hiding the whole
     -- window on Escape threw players out of the box mid-thought
@@ -1098,7 +1157,6 @@ local function CreateMainUI()
     verifyText:SetJustifyV("TOP")
 
     translateButton = MakeButton("WTBoxTranslateButton", 68, L.translate, DoTranslate)
-    translateButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 7)
 
     local sendTrans = MakeButton("WTBoxSendButton", 64, string.format(L.send_fmt, LangName(dirTo)), function()
         local preview = previewBox:GetText()
@@ -1109,14 +1167,13 @@ local function CreateMainUI()
             DoTranslate(true)
         end
     end)
-    sendTrans:SetPoint("LEFT", translateButton, "RIGHT", 3, 0)
 
     local sendOrig = MakeButton("WTBoxSendENButton", 64, string.format(L.send_fmt, LangName(dirFrom)),
         function() DoSend(inputBox:GetText()) end)
-    sendOrig:SetPoint("LEFT", sendTrans, "RIGHT", 3, 0)
 
     verifyButton = MakeButton("WTBoxVerifyButton", 50, L.verify, DoVerify)
-    verifyButton:SetPoint("LEFT", sendOrig, "RIGHT", 3, 0)
+
+    bottomButtons = { translateButton, sendTrans, sendOrig, verifyButton }
 
     statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     statusText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -58, -8)
@@ -1126,6 +1183,8 @@ local function CreateMainUI()
     local sFont, _, sFlags = statusText:GetFont()
     if sFont then statusText:SetFont(sFont, 9, sFlags) end
     statusText:SetHeight(10)
+
+    Relayout()
 end
 
 local function CreateSettingsUI()
@@ -1133,7 +1192,7 @@ local function CreateSettingsUI()
     -- when the box sits too close to the bottom of the screen)
     settingsFrame = CreateFrame("Frame", "WTBoxSettings", frame)
     settingsFrame:SetWidth(340)
-    settingsFrame:SetHeight(96)
+    settingsFrame:SetHeight(124)
     settingsFrame:SetFrameLevel(frame:GetFrameLevel() + 5)
     SkinPanel(settingsFrame, 0.85)
     settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
@@ -1197,6 +1256,25 @@ local function CreateSettingsUI()
     end, settingsFrame, true)
     applyButton:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -12, -30)
 
+    widthSlider = CreateFrame("Slider", "WTBoxWidthSlider", settingsFrame, "OptionsSliderTemplate")
+    widthSlider:SetWidth(200)
+    widthSlider:SetHeight(16)
+    widthSlider:SetPoint("BOTTOMLEFT", settingsFrame, "BOTTOMLEFT", 14, 44)
+    widthSlider:SetMinMaxValues(220, 420)
+    widthSlider:SetValueStep(10)
+    getglobal("WTBoxWidthSliderLow"):SetText("")
+    getglobal("WTBoxWidthSliderHigh"):SetText("")
+    getglobal("WTBoxWidthSliderText"):SetText(L.width)
+    widthSlider:SetScript("OnValueChanged", function()
+        local v = math.floor(this:GetValue() / 10 + 0.5) * 10
+        WTBoxDB.width = v
+        Relayout()   -- applies live: cheap repositioning, no rebuild
+        if widthValueLabel then widthValueLabel:SetText(tostring(v)) end
+    end)
+
+    widthValueLabel = settingsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    widthValueLabel:SetPoint("LEFT", widthSlider, "RIGHT", 10, 0)
+
     alphaSlider = CreateFrame("Slider", "WTBoxAlphaSlider", settingsFrame, "OptionsSliderTemplate")
     alphaSlider:SetWidth(200)
     alphaSlider:SetHeight(16)
@@ -1233,7 +1311,7 @@ local function CreateSettingsUI()
         settingsFrame:ClearAllPoints()
         local fs = frame:GetEffectiveScale()
         local bottom = (frame:GetBottom() or 0) * fs
-        if bottom >= 104 * fs then
+        if bottom >= 132 * fs then
             settingsFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
         else
             settingsFrame:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 2)
